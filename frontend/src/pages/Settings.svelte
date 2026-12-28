@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { API, app, act } from "../lib/app.svelte";
+  import { API, app, act, refresh, say } from "../lib/app.svelte";
   let { changeStorage }: { changeStorage: () => void } = $props();
   // svelte-ignore state_referenced_locally
   let s = $state($state.snapshot(app.data!.settings));
@@ -29,6 +29,13 @@
     <label class="field"><span>Warn me when a folder has had no backup for this many days</span><input type="number" min="0" bind:value={s.staleDays} onchange={save} /></label>
     <label class="field"><span>Also send warnings to</span><input bind:value={s.alertURL} onchange={save} placeholder="https://discord.com/api/webhooks/..." /><small>A Discord webhook, or a Healthchecks.io address that emails you when backups stop.</small></label>
     <button style="align-self: flex-start" onclick={() => act(() => API.TestAlert(), "Sent")}>Show a test notification</button>
+  </section>
+  <section class="card stack">
+    <h2>Updates</h2>
+    {#if app.data?.canUpdate}
+      <label class="check"><input type="checkbox" bind:checked={s.checkUpdates} onchange={save} /><span>Tell me when there is a new version<br /><span class="soft small">Asks GitHub once a day. Nothing is downloaded or installed until you click Update now.</span></span></label>
+      <button style="align-self: flex-start" onclick={async () => { if (await act(() => API.CheckForUpdate())) { await refresh(); if (!app.data?.update) say("You have the newest version"); } }}>Check now</button>
+    {:else}<p class="soft">This copy was built by hand, so it does not look for updates.</p>{/if}
   </section>
   <details class="card"><summary><b>Advanced</b></summary>
     <div class="stack" style="margin-top: 14px">

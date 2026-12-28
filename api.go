@@ -24,6 +24,7 @@ import (
 	"github.com/nicholasyoannou/restiback/internal/sshsetup"
 	"github.com/nicholasyoannou/restiback/internal/store"
 	"github.com/nicholasyoannou/restiback/internal/tools"
+	"github.com/nicholasyoannou/restiback/internal/update"
 )
 
 // API is everything the window can ask for.
@@ -73,6 +74,8 @@ type Overview struct {
 	DriveHelper     bool           `json:"driveHelper"`
 	Rebuildable     []string       `json:"rebuildable"`
 	Version         string         `json:"version"`
+	Update          *store.Release `json:"update"`    // a newer version the user has not skipped
+	CanUpdate       bool           `json:"canUpdate"` // false for copies built by hand
 }
 
 func timeOrNil(t time.Time) *time.Time {
@@ -95,7 +98,7 @@ func (a *API) Overview() (Overview, error) {
 	}
 	now := time.Now()
 	o := Overview{Storage: c.Storage, Settings: c.Settings, Folders: []FolderView{}, Drives: []DriveView{}, Active: []store.Run{}, Recent: []store.Run{},
-		LastRestoreTest: timeOrNil(c.State.LastRestoreTest), DriveHelper: platform.WinFspInstalled(), Rebuildable: engine.Rebuildable, Version: version}
+		LastRestoreTest: timeOrNil(c.State.LastRestoreTest), DriveHelper: platform.WinFspInstalled(), Rebuildable: engine.Rebuildable, Version: version, Update: offered(c), CanUpdate: update.Repository != ""}
 	for _, f := range c.Folders {
 		v := FolderView{Folder: f, LastGood: timeOrNil(engine.LastGood(f.ID, runs)), Next: timeOrNil(engine.Next(f.Schedule, now))}
 		for i := range runs {

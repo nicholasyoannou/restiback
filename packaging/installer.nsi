@@ -7,9 +7,12 @@ SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
 
-!define NAME "Restiback"
-!define EXE "Restiback.exe"
+!ifndef NAME ; tests build a copy with another name, which cannot touch a real installation
+  !define NAME "Restiback"
+!endif
+!define EXE "${NAME}.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 !define WEBVIEW "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
@@ -77,6 +80,14 @@ Section
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
   SectionGetSize 0 $2
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $2
+
+  ; "Update now" in the program runs this setup silently and expects to be opened again.
+  ${GetParameters} $3
+  ClearErrors
+  ${GetOptions} $3 "/RELAUNCH" $4
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\${EXE}"'
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"

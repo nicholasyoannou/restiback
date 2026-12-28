@@ -14,12 +14,12 @@ import (
 
 	"github.com/nicholasyoannou/restiback/internal/platform"
 	"github.com/nicholasyoannou/restiback/internal/store"
+	"github.com/nicholasyoannou/restiback/internal/update"
 )
 
-const (
-	version = "0.1.0" // build.ps1 reads this line
-	appName = "Restiback"
-)
+var version = "0.1.0" // build.ps1 and the release workflow read this line
+
+const appName = "Restiback"
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -95,6 +95,8 @@ func runWindow(hidden bool) {
 			setAutostart(true)
 		}
 	}
+	update.Clean()
+	go checkForUpdate(false)
 	go watch(tray)
 	go connectDrives()
 	if err := app.Run(); err != nil {

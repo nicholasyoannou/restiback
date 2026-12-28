@@ -1,0 +1,39 @@
+name: Something does not work
+description: Tell us what went wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not post your backup password, storage login or webhook address. Error details can contain folder names and server addresses, so check them first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Error details
+      description: Open Activity in Restiback, click the failed entry and copy the text.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Restiback version
+      description: At the bottom of Settings
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Where do your backups go?
+      options: [Hetzner Storage Box, USB drive or folder, S3 storage, Your own server, Another restic address]
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2

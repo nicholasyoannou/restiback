@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the programs the tests drive
+        run: choco install restic rclone winfsp nsis --yes --no-progress
+
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)
+
+      - name: Build
+        run: |
+          $env:Path += ";${env:ProgramFiles(x86)}\NSIS"
+          ./build.ps1
+
+      - name: Check the interface
+        run: npm run check -- --threshold error
+        working-directory: frontend
+
+      - name: Check formatting
+        run: |
+          $files = gofmt -l .
+          if ($files) { Write-Error "Run gofmt on: $files"; exit 1 }
+
+      - run: go vet ./...
+
+      # Tests skip themselves when a program is missing. Here nothing may be missing.
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -v ./... 2>&1 | tee test.log
+          if grep -q -- '--- SKIP' test.log; then echo '::error::Some tests were skipped'; exit 1; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: setup
+          path: bin/*-setup.exe
+          retention-days: 7

@@ -6,11 +6,13 @@ function Run { & $args[0] $args[1..$args.Count]; if ($LASTEXITCODE) { throw "$($
 
 Run wails3 generate bindings -ts -i -d frontend/bindings
 Push-Location frontend
-Run npm.cmd install --no-audit --no-fund
+Run npm.cmd ci --no-audit --no-fund
 Run npm.cmd run build
 Pop-Location
 Run wails3 generate syso -arch amd64 -icon assets/icon.ico -manifest packaging/app.manifest -info packaging/info.json -out restiback_windows_amd64.syso
-Run go build -tags production -trimpath '-ldflags=-s -w -H windowsgui' -o bin/Restiback.exe .
+# GitHub Actions sets GITHUB_REPOSITORY, which tells the program where to look for updates.
+$from = "-X github.com/nicholasyoannou/restiback/internal/update.Repository=$env:GITHUB_REPOSITORY"
+Run go build -tags production -trimpath "-ldflags=-s -w -H windowsgui $from" -o bin/Restiback.exe .
 Write-Host 'Built bin\Restiback.exe'
 
 if (Get-Command makensis -ErrorAction SilentlyContinue) {

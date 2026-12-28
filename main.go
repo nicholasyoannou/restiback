@@ -25,6 +25,7 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "tick": // Windows Task Scheduler runs this every 15 minutes
+		checkForUpdate(false)
 		err = engine.Tick()
 		connectDrives()
 	case "job": // the window starts one of these per backup, restore or offload, so closing it stops nothing

@@ -39,6 +39,7 @@ type Config struct {
 	Drives   []CloudDrive  `json:"drives"`
 	Settings Settings      `json:"settings"`
 	State    ScheduleState `json:"state"`
+	Update   UpdateState   `json:"update"`
 }
 
 // Storage is where backups go.
@@ -97,6 +98,25 @@ type Settings struct {
 	AlertURL      string `json:"alertURL"`      // Healthchecks.io or Discord webhook
 	CacheDir      string `json:"cacheDir"`
 	DriveCacheGB  int    `json:"driveCacheGB"`
+	CheckUpdates  bool   `json:"checkUpdates"`
+}
+
+// Release is a newer version of Restiback.
+type Release struct {
+	Version   string    `json:"version"`
+	Notes     string    `json:"notes"`
+	Page      string    `json:"page"`
+	Published time.Time `json:"published"`
+	URL       string    `json:"url"`
+	SHA256    string    `json:"sha256"`
+}
+
+// UpdateState remembers what is known about newer versions.
+type UpdateState struct {
+	LastCheck time.Time `json:"lastCheck"`
+	Release   *Release  `json:"release"`  // found by the last check
+	Notified  string    `json:"notified"` // version the user got a notification about
+	Skipped   string    `json:"skipped"`  // version the user does not want
 }
 
 // ScheduleState remembers when background work last ran.
@@ -107,7 +127,7 @@ type ScheduleState struct {
 }
 
 func defaults() Config {
-	return Config{Settings: Settings{KeepDaily: 14, KeepWeekly: 8, KeepMonthly: 12, StaleDays: 3, DriveCacheGB: 10}}
+	return Config{Settings: Settings{KeepDaily: 14, KeepWeekly: 8, KeepMonthly: 12, StaleDays: 3, DriveCacheGB: 10, CheckUpdates: true}}
 }
 
 // Load reads the settings, or returns the defaults when there are none yet.

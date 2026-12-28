@@ -26,7 +26,7 @@
     {#if allGood}<ShieldCheck size={34} color="var(--good)" />{:else}<TriangleAlert size={34} color="var(--warn)" />{/if}
     <div class="grow">
       <h1>{title}</h1>
-      <p class="soft">Last backup {when(last)}.{#if d.lastRestoreTest} Last restore test passed {when(d.lastRestoreTest)}.{/if}</p>
+      <p class="soft">Last backup {when(last)}.{#if d.lastRestoreTest}{" "}Last restore test passed {when(d.lastRestoreTest)}.{/if}</p>
     </div>
     {#if folders.length}<button class="main" onclick={all}><RefreshCw size={16} /> Back up now</button>
     {:else}<button class="main" onclick={() => (adding = true)}><FolderPlus size={16} /> Add a folder</button>{/if}

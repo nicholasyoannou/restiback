@@ -10,7 +10,7 @@ export type Page = "overview" | "folders" | "restore" | "space" | "drives" | "ac
 
 export const app = $state({
   data: null as Overview | null,
-  page: "overview" as Page,
+  page: (location.hash.slice(1) || "overview") as Page,
   restoreFolder: "", // folder to show when Restore opens
   message: "",
   messageBad: false,
