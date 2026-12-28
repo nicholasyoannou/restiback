@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ShieldCheck, TriangleAlert, FolderPlus, RefreshCw } from "@lucide/svelte";
+  import { CloudUpload, ShieldCheck, TriangleAlert, FolderPlus, RefreshCw } from "@lucide/svelte";
   import { API, app, act, go } from "../lib/app.svelte";
   import { bytes, when, schedule, status, what, outcome } from "../lib/format";
   import RunCard from "../lib/RunCard.svelte";
@@ -11,8 +11,11 @@
   let adding = $state(false);
   const bad = $derived(folders.filter((f) => f.missing || f.last?.status === "failed"));
   const last = $derived(folders.map((f) => f.lastGood).filter((t) => t).sort().at(-1));
+  // The very first backup can take hours. That is normal, so it should not look like a warning.
+  const starting = $derived(!last && !bad.length && active.some((r) => r.kind === "backup"));
   const title = $derived(
-    !folders.length ? "Nothing is backed up yet"
+    starting ? "Your first backup is running"
+    : !folders.length ? "Nothing is backed up yet"
     : bad.length ? `${bad.map((f) => f.name).join(", ")} ${bad.length === 1 ? "needs" : "need"} attention`
     : !last ? "The first backup has not finished yet"
     : folders.some((f) => !f.lastGood) ? "Some folders have no backup yet"
@@ -23,12 +26,13 @@
 
 <div class="stack" style="gap: 20px">
   <div class="row">
-    {#if allGood}<ShieldCheck size={34} color="var(--good)" />{:else}<TriangleAlert size={34} color="var(--warn)" />{/if}
+    {#if starting}<CloudUpload size={34} color="var(--accent)" />{:else if allGood}<ShieldCheck size={34} color="var(--good)" />{:else}<TriangleAlert size={34} color="var(--warn)" />{/if}
     <div class="grow">
       <h1>{title}</h1>
-      <p class="soft">Last backup {when(last)}.{#if d.lastRestoreTest}{" "}Last restore test passed {when(d.lastRestoreTest)}.{/if}</p>
+      {#if starting}<p class="soft">This can take many hours. You can close this window, but keep the PC on.</p>
+      {:else}<p class="soft">Last backup {when(last)}.{#if d.lastRestoreTest}{" "}Last restore test passed {when(d.lastRestoreTest)}.{/if}</p>{/if}
     </div>
-    {#if folders.length}<button class="main" onclick={all}><RefreshCw size={16} /> Back up now</button>
+    {#if starting}{:else if folders.length}<button class="main" onclick={all}><RefreshCw size={16} /> Back up now</button>
     {:else}<button class="main" onclick={() => (adding = true)}><FolderPlus size={16} /> Add a folder</button>{/if}
   </div>
 

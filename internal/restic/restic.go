@@ -327,8 +327,8 @@ func SnapPath(local string) string {
 
 // LocalPath is the reverse of SnapPath.
 func LocalPath(snap string) string {
-	if runtime.GOOS != "windows" || len(snap) < 2 || snap[0] != '/' {
-		return snap
+	if runtime.GOOS != "windows" || len(snap) < 2 || snap[0] != '/' || len(snap) > 2 && snap[2] != '/' {
+		return snap // not from a Windows PC
 	}
 	return filepath.FromSlash(snap[1:2] + ":" + snap[2:])
 }
@@ -337,7 +337,7 @@ func LocalPath(snap string) string {
 func (m Message) ToProgress() store.Progress {
 	p := store.Progress{Percent: m.PercentDone, BytesDone: m.BytesDone + m.BytesRestored, BytesTotal: m.TotalBytes, FilesDone: m.FilesDone + m.FilesRestored, FilesTotal: m.TotalFiles}
 	if len(m.CurrentFiles) > 0 {
-		p.Current = m.CurrentFiles[0]
+		p.Current = LocalPath(m.CurrentFiles[0])
 	}
 	return p
 }

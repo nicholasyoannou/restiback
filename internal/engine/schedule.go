@@ -86,12 +86,19 @@ func due(f store.Folder, runs []store.Run, now time.Time) bool {
 
 // LastGood is when a folder was last backed up successfully.
 func LastGood(id string, runs []store.Run) time.Time {
-	for _, r := range runs {
-		if r.Kind == store.KindBackup && r.FolderID == id && (r.Status == store.StatusOK || r.Status == store.StatusPartial) {
-			return r.Started
-		}
+	if r := lastGood(id, runs); r != nil {
+		return r.Started
 	}
 	return time.Time{}
+}
+
+func lastGood(id string, runs []store.Run) *store.Run {
+	for i, r := range runs {
+		if r.Kind == store.KindBackup && r.FolderID == id && (r.Status == store.StatusOK || r.Status == store.StatusPartial) {
+			return &runs[i]
+		}
+	}
+	return nil
 }
 
 // Tick is what Windows runs every 15 minutes. It does whatever is due, then ends.

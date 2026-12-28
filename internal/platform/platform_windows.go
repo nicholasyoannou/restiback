@@ -223,6 +223,10 @@ func scheduleName() string {
 	return "Restiback"
 }
 
+// Tasks normally run at priority 7, which also gives them low disk priority. Any other program using the disk then
+// slows a backup to a crawl: 30 to 150 small files a second instead of over 1000. Restic still gets a low CPU priority.
+const taskPriority = "<Priority>6</Priority>"
+
 // Schedule makes Windows run "program tick" every 15 minutes, with no window and no program left running.
 func Schedule(program string) error {
 	u, err := user.Current()
@@ -245,6 +249,7 @@ func Schedule(program string) error {
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <StartWhenAvailable>true</StartWhenAvailable>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    ` + taskPriority + `
   </Settings>
   <Actions Context="Author"><Exec><Command>` + esc(program) + `</Command><Arguments>tick</Arguments></Exec></Actions>
 </Task>`
@@ -272,7 +277,7 @@ func Scheduled(program string) bool {
 	cmd := exec.Command("schtasks", "/Query", "/TN", scheduleName(), "/XML")
 	Background(cmd)
 	out, err := cmd.Output()
-	return err == nil && strings.Contains(string(out), "<Command>"+program+"</Command>")
+	return err == nil && strings.Contains(string(out), "<Command>"+program+"</Command>") && strings.Contains(string(out), taskPriority)
 }
 
 func schtasks(args ...string) error {

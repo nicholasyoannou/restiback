@@ -181,8 +181,9 @@ type worker struct {
 	phaseStart time.Time
 	lastSave   time.Time
 	meter      meter
-	since      time.Time // files older than this need no reading ahead
-	tally      *tally    // set while restic is saving, which then does not count itself
+	since      time.Time    // files older than this need no reading ahead
+	known      store.Result // totals of the last backup, close enough to show progress with
+	tally      *tally       // set while restic is saving, which then does not count itself
 }
 
 func (w *worker) phase(name string) {
@@ -210,7 +211,9 @@ func (w *worker) follow(m restic.Message) {
 	case "status":
 		p := m.ToProgress()
 		if t := w.tally; t != nil {
-			p.FilesTotal, p.BytesTotal, p.Counting = t.files.Load(), t.bytes.Load(), !t.done.Load()
+			t.savedFiles.Store(p.FilesDone)
+			t.savedBytes.Store(p.BytesDone)
+			p.FilesTotal, p.BytesTotal, p.Counting = max(p.FilesDone, t.files.Load()), max(p.BytesDone, t.bytes.Load()), !t.done.Load()
 		}
 		if p.Current == "" {
 			p.Current = w.run.Progress.Current // restic often has nothing to show between small files
@@ -258,7 +261,9 @@ func (w *worker) backup(ctx context.Context) error {
 		return err
 	}
 	// Restic opens only files that changed since the last backup, so only those are worth reading ahead.
-	w.since = LastGood(f.ID, runs)
+	if last := lastGood(f.ID, runs); last != nil {
+		w.since, w.known = last.Started, last.Result
+	}
 	return w.save(ctx, f.Path, FolderTag(f.ID), f.SkipRebuildable, f.Skip, nil)
 }
 
@@ -273,16 +278,22 @@ func (w *worker) save(ctx context.Context, path, tag string, rebuildable bool, o
 		return err
 	}
 	defer os.Remove(list)
-	args := append([]string{"backup", "--files-from-verbatim", list, "--tag", tag, retryLock, "--no-scan"}, SkipArgs(rebuildable, own)...)
+	args := append([]string{"backup", "--files-from-verbatim", list, "--tag", tag, retryLock, "--no-scan", "--read-concurrency=16"}, SkipArgs(rebuildable, own)...)
 	if each != nil {
 		args = append(args, "--verbose=2")
 	}
-	w.tally = &tally{}
+	t := &tally{}
+	if w.known.FilesTotal > 0 {
+		t.files.Store(w.known.FilesTotal)
+		t.bytes.Store(w.known.BytesTotal)
+		t.done.Store(true)
+	}
 	looking, stop := context.WithCancel(ctx)
 	defer stop()
-	go lookAhead(looking, path, newSkipRules(rebuildable, own), w.since, w.tally)
+	go lookAhead(looking, path, newSkipRules(rebuildable, own), w.since, t)
 	for try := 1; ; try++ {
 		w.phase("Saving")
+		w.tally = t
 		w.run.Problems, w.run.ProblemCount = []store.Problem{}, 0
 		err := w.restic.Stream(ctx, func(m restic.Message) {
 			w.follow(m)

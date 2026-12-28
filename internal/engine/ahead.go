@@ -15,7 +15,8 @@ import (
 // Restic opens files one after another. Windows Defender scans every file it has not seen yet at that moment, so
 // a first backup of many small files crawls: about 50 files a second, against 650 once Defender knows them
 // (measured on Windows 11). Reading the files a little earlier, several at once, gets those scans out of the way.
-// Restic's own --read-concurrency does not help, because the wait is in opening the file and not in reading it.
+// Restic's own --read-concurrency only helps with files Defender knows already: the scan happens when a file is
+// opened, which restic does one file at a time.
 
 const aheadMaxSize = 1 << 20 // for bigger files the scan is short compared to the upload
 
@@ -105,24 +106,35 @@ func (r skipRules) walk(ctx context.Context, dir string, each func(path string, 
 	}
 }
 
-// tally is how much there is to back up. It grows until done is set.
+// tally is how much there is to back up, and how far restic is.
 type tally struct {
 	files, bytes atomic.Int64
-	done         atomic.Bool
+	done         atomic.Bool // files and bytes are final
+
+	savedFiles, savedBytes atomic.Int64
 }
 
-// lookAhead counts the files and reads the small ones that changed after since. It returns when both are finished
-// or ctx ends.
+// The reader stays only this far ahead of restic. Windows keeps what was just read in memory, where restic gets it
+// without going to the disk again. Too far ahead, and a PC with little memory has already dropped it.
+const (
+	leadFiles = 4000
+	leadBytes = 256 << 20
+)
+
+// lookAhead counts the files, unless the totals are already known, and reads the small ones that changed after since.
+// It returns when both are finished or ctx ends.
 func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t *tally) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	wg.Go(func() {
-		r.walk(ctx, root, func(_ string, info os.FileInfo) {
-			t.files.Add(1)
-			t.bytes.Add(info.Size())
+	if !t.done.Load() {
+		wg.Go(func() {
+			r.walk(ctx, root, func(_ string, info os.FileInfo) {
+				t.files.Add(1)
+				t.bytes.Add(info.Size())
+			})
+			t.done.Store(ctx.Err() == nil)
 		})
-		t.done.Store(ctx.Err() == nil)
-	})
+	}
 
 	paths := make(chan string, 256)
 	for range aheadReaders() {
@@ -136,7 +148,16 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 			}
 		})
 	}
+	var files, bytes int64
 	r.walk(ctx, root, func(path string, info os.FileInfo) {
+		for ctx.Err() == nil && (files-t.savedFiles.Load() > leadFiles || bytes-t.savedBytes.Load() > leadBytes) {
+			select {
+			case <-ctx.Done():
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+		files++
+		bytes += info.Size()
 		if info.Size() > 0 && info.Size() <= aheadMaxSize && info.ModTime().After(since) {
 			select {
 			case paths <- path:
