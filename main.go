@@ -4,12 +4,14 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/nicholasyoannou/restiback/internal/cloud"
 	"github.com/nicholasyoannou/restiback/internal/engine"
 	"github.com/nicholasyoannou/restiback/internal/platform"
 	"github.com/nicholasyoannou/restiback/internal/store"
@@ -29,6 +31,10 @@ func main() {
 		err = runJob(os.Args[2:])
 	case "connect": // for scripts and for moving an existing restic setup over
 		err = connect(os.Args[2:])
+	case "stop": // the installer, before it replaces the program
+		err = stop()
+	case "uninstall": // the uninstaller
+		err = uninstall(len(os.Args) > 2 && os.Args[2] == "--forget")
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -95,4 +101,36 @@ func connectDrives() {
 			}
 		}
 	}
+}
+
+// stop closes the window and tray icon. It refuses while a backup, restore or offload is at work.
+func stop() error {
+	lock := store.WorkLock()
+	if ok, err := lock.TryLock(); err != nil || !ok {
+		return errors.New("a backup or restore is running")
+	}
+	defer lock.Unlock()
+	return platform.StopOthers()
+}
+
+// uninstall undoes what Restiback set up in Windows. Backups in the storage are never touched.
+func uninstall(forget bool) error {
+	if err := stop(); err != nil {
+		return err
+	}
+	c, err := store.Load()
+	if err != nil {
+		return err
+	}
+	for _, d := range c.Drives {
+		if err := cloud.Disconnect(d); err != nil {
+			return err
+		}
+	}
+	platform.Unschedule() // fails when there is nothing to remove
+	platform.RemoveFromStartup(appName)
+	if !forget {
+		return nil
+	}
+	return errors.Join(platform.ForgetSecrets(), os.RemoveAll(store.Dir()))
 }

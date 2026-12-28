@@ -5,3 +5,4 @@
 /frontend/bindings/
 *.syso
 *.log
+/packaging/MicrosoftEdgeWebview2Setup.exe

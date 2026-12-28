@@ -9,6 +9,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -16,6 +17,7 @@ import (
 
 	"git.sr.ht/~jackmordaunt/go-toast/v2"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // SSHBinary is Windows' own OpenSSH client.
@@ -26,6 +28,35 @@ func SSHBinary() string {
 // Background runs a command without a window and below normal priority.
 func Background(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW | windows.BELOW_NORMAL_PRIORITY_CLASS}
+}
+
+// children ends all its processes when this process ends, however that happens.
+var children = sync.OnceValues(func() (windows.Handle, error) {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return 0, err
+	}
+	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{LimitFlags: windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE}}
+	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
+	return job, err
+})
+
+// Start starts a command that must not outlive this process.
+func Start(cmd *exec.Cmd) error {
+	job, err := children()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
+	if err != nil {
+		return nil // already finished
+	}
+	defer windows.CloseHandle(h)
+	windows.AssignProcessToJobObject(job, h) // fails only when it finished in between
+	return nil
 }
 
 // Detach starts a command that keeps running after this process ends, and returns its process ID.
@@ -249,6 +280,54 @@ func schtasks(args ...string) error {
 	Background(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("Windows Task Scheduler refused: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+const startupKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+
+// StartsWithWindows reports whether there is a startup entry with this name, for any copy of the program.
+func StartsWithWindows(name string) bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, startupKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	_, _, err = k.GetStringValue(name)
+	return err == nil
+}
+
+// RemoveFromStartup removes that entry.
+func RemoveFromStartup(name string) {
+	if k, err := registry.OpenKey(registry.CURRENT_USER, startupKey, registry.SET_VALUE); err == nil {
+		k.DeleteValue(name)
+		k.Close()
+	}
+}
+
+// StopOthers ends every other running copy of this program and waits until they are gone.
+func StopOthers() error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	list, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(list)
+	e := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	for err = windows.Process32First(list, &e); err == nil; err = windows.Process32Next(list, &e) {
+		if int(e.ProcessID) == os.Getpid() || !strings.EqualFold(windows.UTF16ToString(e.ExeFile[:]), filepath.Base(self)) {
+			continue
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, e.ProcessID)
+		if err != nil {
+			continue // another user's, or already gone
+		}
+		windows.TerminateProcess(h, 0)
+		windows.WaitForSingleObject(h, 10_000)
+		windows.CloseHandle(h)
 	}
 	return nil
 }

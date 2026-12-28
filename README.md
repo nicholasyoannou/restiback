@@ -21,11 +21,11 @@ Backups can go to a Hetzner Storage Box, a USB drive or folder, S3 storage, your
 
 ## Install
 
-There is no installer yet. Build it with the steps below, put `Restiback.exe` somewhere it can stay, and open it. A short guide asks where your backups should go. Restiback downloads restic by itself and checks the download against the publisher's checksum.
+Run `Restiback-x.y.z-setup.exe`. It installs for your user only and does not ask for administrator rights. A short guide then asks where your backups should go. Restiback downloads restic by itself and checks the download against the publisher's checksum.
 
-If you move `Restiback.exe`, open it once so that scheduled backups find it again.
+To update, run a newer setup file. While a backup or restore is running it changes nothing and asks you to try again later. Uninstalling removes the program, its schedule and its startup entry. Your backups always stay, and you choose whether your settings and saved password go.
 
-The program is not code-signed yet. Because it schedules itself to run backups, Windows Defender may block it as suspicious.
+The setup file is not code-signed yet, so Windows may warn about it. Because Restiback schedules itself to run backups, Windows Defender may also block it as suspicious.
 
 **Do not lose your backup password.** Nobody can open the backups without it. Settings has a recovery sheet to print.
 
@@ -38,7 +38,7 @@ go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 .\build.ps1
 ```
 
-The result is `bin\Restiback.exe`. `go test ./...` runs the tests. They use real backups in temporary folders and need `restic` on the PATH; the cloud drive test also needs `rclone` and WinFsp. Tests are skipped when a program is missing, so use `-v` to see which ones ran.
+The results are `bin\Restiback.exe` and, if [NSIS](https://nsis.sourceforge.io) is on the PATH, the setup file. `go test ./...` runs the tests. They use real backups in temporary folders and need `restic` on the PATH; the cloud drive test also needs `rclone` and WinFsp. Tests are skipped when a program is missing, so use `-v` to see which ones ran.
 
 Set `RESTIBACK_HOME` to another folder to try things out without touching your own settings and passwords.
 

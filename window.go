@@ -12,10 +12,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/nicholasyoannou/restiback/internal/platform"
 	"github.com/nicholasyoannou/restiback/internal/store"
 )
 
-const version = "0.1.0"
+const (
+	version = "0.1.0" // build.ps1 reads this line
+	appName = "Restiback"
+)
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -41,7 +45,7 @@ func setAutostart(on bool) error {
 		return nil
 	}
 	if on {
-		return app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: "Restiback", Arguments: []string{"--hidden"}})
+		return app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: appName, Arguments: []string{"--hidden"}})
 	}
 	return app.Autostart.Disable()
 }
@@ -86,6 +90,9 @@ func runWindow(hidden bool) {
 		// Points Windows at this file again after the program was moved or updated.
 		if err := schedule(); err != nil {
 			log.Print(err)
+		}
+		if platform.StartsWithWindows(appName) {
+			setAutostart(true)
 		}
 	}
 	go watch(tray)

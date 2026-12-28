@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nicholasyoannou/restiback/internal/platform"
@@ -54,10 +55,27 @@ func Find(name string) string {
 	if p := managed(name); usable(p, min) {
 		return p
 	}
-	if p, err := exec.LookPath(name); err == nil && usable(p, min) {
-		return p
+	if p, err := exec.LookPath(name); err == nil {
+		if p = behindShim(p); usable(p, min) {
+			return p
+		}
 	}
 	return ""
+}
+
+var shimTarget = regexp.MustCompile(`(?m)^path = "(.+)"`)
+
+// behindShim returns the real program when scoop only put a small launcher on the PATH. Stopping the
+// launcher would not stop the program.
+func behindShim(p string) string {
+	b, err := os.ReadFile(strings.TrimSuffix(p, filepath.Ext(p)) + ".shim")
+	if err != nil {
+		return p
+	}
+	if m := shimTarget.FindSubmatch(b); m != nil {
+		return string(m[1])
+	}
+	return p
 }
 
 var versionPattern = regexp.MustCompile(`v?(\d+)\.(\d+)`)
@@ -69,8 +87,12 @@ func usable(program string, min [2]int) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, "version")
+	cmd.WaitDelay = time.Second
 	platform.Background(cmd)
 	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return true // the PC is very busy; that does not make the program unusable
+	}
 	m := versionPattern.FindSubmatch(out)
 	if err != nil || m == nil {
 		return false

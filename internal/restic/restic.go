@@ -105,7 +105,7 @@ func (c *Client) Stream(ctx context.Context, each func(Message), args ...string)
 	}
 	lines := make(chan []byte, 64)
 	cmd.Stderr = &lineWriter{send: func(b []byte) { lines <- b }}
-	if err := cmd.Start(); err != nil {
+	if err := platform.Start(cmd); err != nil {
 		return fmt.Errorf("could not start restic: %w", err)
 	}
 	waited := make(chan error, 1)
@@ -194,13 +194,20 @@ func (c *Client) Output(ctx context.Context, into any, args ...string) error {
 	cmd := c.command(ctx, append(args, "--json"))
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
-	if err := c.failure(ctx, cmd.Run(), exitMessage(errOut.Bytes()), errOut.String()); err != nil {
+	if err := c.failure(ctx, run(cmd), exitMessage(errOut.Bytes()), errOut.String()); err != nil {
 		return err
 	}
 	if into == nil {
 		return nil
 	}
 	return json.Unmarshal(out.Bytes(), into)
+}
+
+func run(cmd *exec.Cmd) error {
+	if err := platform.Start(cmd); err != nil {
+		return err
+	}
+	return cmd.Wait()
 }
 
 func exitMessage(stderr []byte) Error {
@@ -224,7 +231,7 @@ func (c *Client) Pipe(ctx context.Context, read func(io.Reader) error, args ...s
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	if err := platform.Start(cmd); err != nil {
 		return fmt.Errorf("could not start restic: %w", err)
 	}
 	if err := read(out); err != nil {

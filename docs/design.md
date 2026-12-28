@@ -8,6 +8,10 @@
 - The processes share one folder, `%USERPROFILE%\.restiback`: `config.json` for settings, `runs\` with one file per job including its progress, and `work.lock` so only one job works at a time.
 - Closing the window really closes it. Only the tray icon stays, which avoids keeping a browser engine in memory.
 
+Every restic process is tied to the Restiback process that started it, so none keeps running after a crash.
+
+The setup program first runs its own `Restiback.exe stop`, which closes other copies and refuses while `work.lock` is held. The uninstaller runs `Restiback.exe uninstall`, which also disconnects cloud drives, and refuses while files are still uploading.
+
 Passwords are in the Windows Credential Manager, never in `config.json`. They reach restic through its environment, not its command line.
 
 ## Snapshots

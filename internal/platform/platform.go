@@ -34,5 +34,15 @@ func Secret(name string) (string, error) {
 // SetSecret saves a secret in the system's own password store.
 func SetSecret(name, value string) error { return keyring.Set(keyringService(), name, value) }
 
+// ForgetSecrets removes every saved secret from this PC.
+func ForgetSecrets() error {
+	for _, name := range []string{SecretPassword, SecretS3Key} {
+		if err := keyring.Delete(keyringService(), name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
 // ErrInUse means another program has files open in a folder.
 var ErrInUse = errors.New("another program is using this folder")
