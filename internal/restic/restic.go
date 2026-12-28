@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -310,6 +311,14 @@ func SnapPath(local string) string {
 		p = "/" + p[:1] + p[2:]
 	}
 	return strings.TrimSuffix(p, "/")
+}
+
+// LocalPath is the reverse of SnapPath.
+func LocalPath(snap string) string {
+	if runtime.GOOS != "windows" || len(snap) < 2 || snap[0] != '/' {
+		return snap
+	}
+	return filepath.FromSlash(snap[1:2] + ":" + snap[2:])
 }
 
 // ToProgress converts a status line, given when the job started.

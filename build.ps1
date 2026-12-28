@@ -1,0 +1,14 @@
+# Builds bin\Restiback.exe. Needs Go 1.27, Node 22 and:
+#   go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+function Run { & $args[0] $args[1..$args.Count]; if ($LASTEXITCODE) { throw "$($args[0]) failed" } }
+
+Run wails3 generate bindings -ts -i -d frontend/bindings
+Push-Location frontend
+Run npm.cmd install --no-audit --no-fund
+Run npm.cmd run build
+Pop-Location
+Run wails3 generate syso -arch amd64 -icon assets/icon.ico -manifest packaging/app.manifest -info packaging/info.json -out restiback_windows_amd64.syso
+Run go build -tags production -trimpath '-ldflags=-s -w -H windowsgui' -o bin/Restiback.exe .
+Write-Host 'Built bin\Restiback.exe'

@@ -3,11 +3,18 @@ package platform
 
 import (
 	"errors"
+	"os"
 
 	"github.com/zalando/go-keyring"
 )
 
-const keyringService = "Restiback"
+// keyringService keeps the secrets of a separate settings folder (RESTIBACK_HOME) apart from the normal ones.
+func keyringService() string {
+	if home := os.Getenv("RESTIBACK_HOME"); home != "" {
+		return "Restiback " + home
+	}
+	return "Restiback"
+}
 
 // Names of the saved secrets.
 const (
@@ -17,7 +24,7 @@ const (
 
 // Secret reads a saved secret. It returns "" when there is none.
 func Secret(name string) (string, error) {
-	s, err := keyring.Get(keyringService, name)
+	s, err := keyring.Get(keyringService(), name)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return "", nil
 	}
@@ -25,7 +32,7 @@ func Secret(name string) (string, error) {
 }
 
 // SetSecret saves a secret in the system's own password store.
-func SetSecret(name, value string) error { return keyring.Set(keyringService, name, value) }
+func SetSecret(name, value string) error { return keyring.Set(keyringService(), name, value) }
 
 // ErrInUse means another program has files open in a folder.
 var ErrInUse = errors.New("another program is using this folder")

@@ -52,21 +52,23 @@ func Client(c store.Config) (*restic.Client, error) {
 	if password == "" {
 		return nil, errors.New("the backup password is not saved on this PC. Connect the storage again in Settings")
 	}
-	return NewClient(bin, *c.Storage, password, c.Settings)
+	s3key := ""
+	if c.Storage.Kind == "s3" {
+		if s3key, err = platform.Secret(platform.SecretS3Key); err != nil {
+			return nil, err
+		}
+	}
+	return NewClient(bin, *c.Storage, password, s3key, c.Settings)
 }
 
 // NewClient prepares restic for a storage that may not be saved yet.
-func NewClient(bin string, s store.Storage, password string, settings store.Settings) (*restic.Client, error) {
+func NewClient(bin string, s store.Storage, password, s3key string, settings store.Settings) (*restic.Client, error) {
 	r := &restic.Client{Bin: bin, Env: []string{"RESTIC_REPOSITORY=" + s.Address, "RESTIC_PASSWORD=" + password}}
 	for k, v := range s.Env {
 		r.Env = append(r.Env, k+"="+v)
 	}
-	if s.Kind == "s3" {
-		key, err := platform.Secret(platform.SecretS3Key)
-		if err != nil {
-			return nil, err
-		}
-		r.Env = append(r.Env, "AWS_SECRET_ACCESS_KEY="+key)
+	if s3key != "" {
+		r.Env = append(r.Env, "AWS_SECRET_ACCESS_KEY="+s3key)
 	}
 	if s.SSH != nil {
 		r.Global = append(r.Global, "-o", "sftp.command="+s.SSH.Command())

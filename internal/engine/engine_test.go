@@ -102,6 +102,15 @@ func TestBackupAndRestore(t *testing.T) {
 		t.Fatalf("versions: %v %v", versions, err)
 	}
 	inside := restic.SnapPath(root)
+	if list, err := Browse(context.Background(), c, versions[0].Snapshot, inside); err != nil || len(list) != 2 || list[0].Name != "app" {
+		t.Errorf("browse: %+v %v", list, err)
+	}
+	if found, err := Search(context.Background(), c, "", "MAIN.t"); err != nil || len(found) != 1 || found[0].Snapshot != versions[0].Snapshot || found[0].Size != 4 {
+		t.Errorf("search should return the newest version once: %+v %v", found, err)
+	}
+	if d, err := Compare(context.Background(), c, versions[1].Snapshot, versions[0].Snapshot); err != nil || d.Changed != 1 || d.Added+d.Removed != 0 {
+		t.Errorf("compare: %+v %v", d, err)
+	}
 	file := do(t, store.KindRestore, store.Job{Snapshot: first.Result.Snapshot, Path: inside + "/app/main.txt", IsFile: true, Target: filepath.Join(root, "app", "main.txt")}, store.StatusOK)
 	if text(t, file.Result.Target) != "one" || text(t, filepath.Join(root, "app", "main.txt")) != "two!" {
 		t.Error("restoring a file must bring back the old text and leave the current file alone")

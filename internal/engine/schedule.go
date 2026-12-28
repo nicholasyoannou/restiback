@@ -147,8 +147,11 @@ func Backup(f store.Folder) *store.Run {
 func MarkInterrupted() {
 	runs, _ := store.Runs(50)
 	for _, r := range runs {
-		if r.Active() && r.PID != 0 && !platform.ProcessRunning(r.PID, program()) {
-			now := time.Now()
+		now := time.Now()
+		if r.PID == 0 && now.Sub(r.Started) < time.Minute {
+			continue // its process is still starting
+		}
+		if r.Active() && !platform.ProcessRunning(r.PID, program()) {
 			r.Finished, r.Status, r.Phase = &now, store.StatusFailed, ""
 			r.Error = "Interrupted, for example because the PC was turned off. The next run carries on from here."
 			r.Save()

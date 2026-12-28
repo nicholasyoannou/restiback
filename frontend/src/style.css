@@ -1,0 +1,71 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f6f7, #111418);
+  --side: light-dark(#eaeef0, #0c0f12);
+  --card: light-dark(#ffffff, #1a1f25);
+  --raise: light-dark(#f4f6f7, #232a32);
+  --line: light-dark(#dbe1e5, #2c343d);
+  --text: light-dark(#14191d, #e8edf1);
+  --soft: light-dark(#55626c, #9aa7b2);
+  --accent: light-dark(#0b7a6b, #3ecdb6);
+  --accent-soft: light-dark(#dcf2ee, #14332f);
+  --on-accent: light-dark(#ffffff, #06201c);
+  --good: light-dark(#1d7a3c, #5fd38a);
+  --good-soft: light-dark(#dff3e5, #15301f);
+  --warn: light-dark(#8a5a00, #f0b955);
+  --warn-soft: light-dark(#fdefd2, #372a10);
+  --bad: light-dark(#b3261e, #ff8f87);
+  --bad-soft: light-dark(#fce4e2, #3d1b19);
+  font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); user-select: none; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 15px; font-weight: 600; }
+.soft { color: var(--soft); }
+.small { font-size: 12.5px; }
+.sel { user-select: text; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.list { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.list > * { padding: 11px 16px; border-top: 1px solid var(--line); }
+.list > *:first-child { border-top: 0; }
+.empty { text-align: center; padding: 40px 20px; color: var(--soft); }
+button, .button {
+  font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 12px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; white-space: nowrap;
+}
+button > svg { flex: none; }
+button:hover { border-color: var(--soft); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.main:hover:not(:disabled) { filter: brightness(1.08); }
+button.danger { color: var(--bad); }
+button.plain { background: none; border-color: transparent; }
+button.plain:hover { background: var(--raise); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:not([type="checkbox"], [type="radio"]), select, textarea {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%;
+}
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 16px; height: 16px; margin: 2px 0 0; flex: none; }
+label.field { display: block; }
+label.field > span { display: block; font-weight: 600; margin-bottom: 4px; }
+label.field > small { display: block; color: var(--soft); margin-top: 4px; }
+label.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.pill { font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 10px; background: var(--raise); color: var(--soft); white-space: nowrap; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.now { background: var(--accent-soft); color: var(--accent); }
+.note { border-radius: 10px; padding: 10px 14px; background: var(--accent-soft); }
+.note.warn { background: var(--warn-soft); }
+.note.bad { background: var(--bad-soft); }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); transition: width 0.4s; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } .bar > i { transition: none; } }

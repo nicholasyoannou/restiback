@@ -172,7 +172,8 @@ func Notify(title, body string) error {
 	if err := toast.SetAppData(toast.AppData{AppID: "Restiback", GUID: "{6E1C1C39-6D5E-4C0B-9A57-7B0B6A0C52F1}"}); err != nil {
 		return err
 	}
-	n := toast.Notification{AppID: "Restiback", Title: title, Body: body}
+	safe := func(s string) string { return strings.ReplaceAll(s, "]]>", "]] >") } // the library puts text in CDATA
+	n := toast.Notification{AppID: "Restiback", Title: safe(title), Body: safe(body)}
 	return n.Push()
 }
 
