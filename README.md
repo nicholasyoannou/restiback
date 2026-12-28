@@ -4,6 +4,8 @@ Encrypted backups for Windows that are easy to set up, with a way to move old pr
 
 > Restiback is new. Test a restore before you rely on it, and keep a second copy of anything you cannot lose.
 
+![The overview, with one backed-up folder and recent activity](docs/screenshot.png)
+
 ## What it does
 
 - **Backs up folders** every hour, day or week, or when you ask. Backups run even when the window is closed, and catch up after the PC was off.
@@ -22,6 +24,8 @@ Backups can go to a Hetzner Storage Box, a USB drive or folder, S3 storage, your
 There is no installer yet. Build it with the steps below, put `Restiback.exe` somewhere it can stay, and open it. A short guide asks where your backups should go. Restiback downloads restic by itself and checks the download against the publisher's checksum.
 
 If you move `Restiback.exe`, open it once so that scheduled backups find it again.
+
+The program is not code-signed yet. Because it schedules itself to run backups, Windows Defender may block it as suspicious.
 
 **Do not lose your backup password.** Nobody can open the backups without it. Settings has a recovery sheet to print.
 
