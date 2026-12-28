@@ -1,0 +1,298 @@
+// Package engine does the actual work: backing up, offloading, restoring, testing and cleaning up.
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/nicholasyoannou/restiback/internal/platform"
+	"github.com/nicholasyoannou/restiback/internal/restic"
+	"github.com/nicholasyoannou/restiback/internal/store"
+	"github.com/nicholasyoannou/restiback/internal/tools"
+)
+
+// Tags on snapshots. Only folder snapshots can ever expire.
+const (
+	TagOffload   = "offload"
+	folderPrefix = "folder:"
+)
+
+// FolderTag marks the snapshots of one folder.
+func FolderTag(id string) string { return folderPrefix + id }
+
+// Rebuildable lists folders and files that tools download or build again. Rust and some Python
+// folders are recognised by the CACHEDIR.TAG file inside them, through restic's --exclude-caches.
+var Rebuildable = []string{
+	"node_modules", "bower_components", ".pnpm-store", ".yarn/cache", ".venv", "venv", "__pycache__", ".tox",
+	".ipynb_checkpoints", "target/debug", "target/release", ".gradle", ".cargo/registry", ".next", ".nuxt",
+	".svelte-kit", ".turbo", ".parcel-cache", ".terraform", "thumbs.db", "desktop.ini", ".DS_Store",
+}
+
+// ErrNotSetUp means the user has not chosen where backups go.
+var ErrNotSetUp = errors.New("choose where your backups go first")
+
+// Client prepares restic for the storage in the settings.
+func Client(c store.Config) (*restic.Client, error) {
+	if c.Storage == nil {
+		return nil, ErrNotSetUp
+	}
+	bin := tools.Find("restic")
+	if bin == "" {
+		return nil, errors.New("restic is missing. Open Settings and choose Repair")
+	}
+	password, err := platform.Secret(platform.SecretPassword)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the backup password: %w", err)
+	}
+	if password == "" {
+		return nil, errors.New("the backup password is not saved on this PC. Connect the storage again in Settings")
+	}
+	return NewClient(bin, *c.Storage, password, c.Settings)
+}
+
+// NewClient prepares restic for a storage that may not be saved yet.
+func NewClient(bin string, s store.Storage, password string, settings store.Settings) (*restic.Client, error) {
+	r := &restic.Client{Bin: bin, Env: []string{"RESTIC_REPOSITORY=" + s.Address, "RESTIC_PASSWORD=" + password}}
+	for k, v := range s.Env {
+		r.Env = append(r.Env, k+"="+v)
+	}
+	if s.Kind == "s3" {
+		key, err := platform.Secret(platform.SecretS3Key)
+		if err != nil {
+			return nil, err
+		}
+		r.Env = append(r.Env, "AWS_SECRET_ACCESS_KEY="+key)
+	}
+	if s.SSH != nil {
+		r.Global = append(r.Global, "-o", "sftp.command="+s.SSH.Command())
+	}
+	if settings.CacheDir != "" {
+		r.Env = append(r.Env, "RESTIC_CACHE_DIR="+settings.CacheDir)
+	}
+	if settings.UploadLimitKB > 0 {
+		r.Global = append(r.Global, fmt.Sprintf("--limit-upload=%d", settings.UploadLimitKB))
+	}
+	return r, nil
+}
+
+// Do runs one job from start to finish in this process and records it. It returns the finished record.
+func Do(run *store.Run) *store.Run {
+	run.PID = os.Getpid()
+	run.Save()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopWatching := make(chan struct{})
+	defer close(stopWatching)
+	go func() {
+		t := time.NewTicker(500 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopWatching:
+				return
+			case <-t.C:
+				if store.CancelRequested(run.ID) {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
+	lock := store.WorkLock()
+	_, err := lock.TryLockContext(ctx, time.Second)
+	if err == nil {
+		defer lock.Unlock()
+		run.Status = store.StatusRunning
+		run.Started = time.Now()
+		run.Save()
+		err = dispatch(ctx, run)
+	}
+	finish(run, err)
+	return run
+}
+
+func dispatch(ctx context.Context, run *store.Run) error {
+	c, err := store.Load()
+	if err != nil {
+		return err
+	}
+	r, err := Client(c)
+	if err != nil {
+		return err
+	}
+	w := &worker{cfg: c, restic: r, run: run}
+	switch run.Kind {
+	case store.KindBackup:
+		err = w.backup(ctx)
+	case store.KindOffload:
+		err = w.offload(ctx)
+	case store.KindRestore:
+		err = w.restore(ctx)
+	case store.KindRestoreTest:
+		err = w.restoreTest(ctx)
+	case store.KindCleanup:
+		err = w.cleanup(ctx)
+	default:
+		err = fmt.Errorf("unknown job %q", run.Kind)
+	}
+	if ctx.Err() != nil {
+		// restic was stopped mid-way. This removes only locks whose process is gone.
+		clean, done := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer done()
+		r.Output(clean, nil, "unlock")
+	}
+	return err
+}
+
+func finish(run *store.Run, err error) {
+	now := time.Now()
+	run.Finished = &now
+	run.Phase = ""
+	run.Progress.Current = ""
+	switch {
+	case errors.Is(err, context.Canceled):
+		run.Status = store.StatusCancelled
+	case err != nil:
+		run.Status = store.StatusFailed
+		run.Error, run.Detail = Explain(err), err.Error()
+	case run.ProblemCount > 0:
+		run.Status = store.StatusPartial
+	default:
+		run.Status = store.StatusOK
+	}
+	run.Save()
+	store.ClearCancel(run.ID)
+}
+
+// worker carries what one job needs.
+type worker struct {
+	cfg    store.Config
+	restic *restic.Client
+	run    *store.Run
+
+	phaseStart time.Time
+	lastSave   time.Time
+}
+
+func (w *worker) phase(name string) {
+	w.run.Phase = name
+	w.run.Progress = store.Progress{}
+	w.phaseStart = time.Now()
+	w.run.Save()
+}
+
+// progress records progress, at most about once a second.
+func (w *worker) progress(p store.Progress) {
+	w.run.Progress = p
+	if time.Since(w.lastSave) > 900*time.Millisecond {
+		w.lastSave = time.Now()
+		w.run.Save()
+	}
+}
+
+// follow turns restic's messages into progress and problems.
+func (w *worker) follow(m restic.Message) {
+	switch m.Type {
+	case "status":
+		w.progress(m.ToProgress(w.phaseStart))
+	case "error":
+		w.run.AddProblem(store.Problem{Path: m.Item, Message: explainFile(m.Error.Message)})
+	case "summary":
+		if m.SnapshotID != "" {
+			w.run.Result = store.Result{Snapshot: m.SnapshotID, FilesNew: m.FilesNew, FilesChanged: m.FilesChanged,
+				FilesTotal: m.TotalFilesProcessed, BytesTotal: m.TotalBytesProcessed, BytesAdded: m.DataAddedPacked}
+		}
+	}
+}
+
+// SkipArgs are restic's options for leaving things out.
+func SkipArgs(rebuildable bool, own []string) []string {
+	args := []string{}
+	if rebuildable {
+		args = append(args, "--exclude-caches")
+		for _, p := range Rebuildable {
+			args = append(args, "--iexclude="+p)
+		}
+	}
+	for _, p := range own {
+		if p = strings.TrimSpace(p); p != "" {
+			args = append(args, "--iexclude="+escape(p))
+		}
+	}
+	return args
+}
+
+// escape keeps [ ] in folder names from being read as a wildcard. * and ? still work as wildcards.
+func escape(p string) string { return strings.ReplaceAll(p, "[", "[[]") }
+
+const retryLock = "--retry-lock=10m"
+
+func (w *worker) backup(ctx context.Context) error {
+	f, ok := w.cfg.FolderByID(w.run.FolderID)
+	if !ok {
+		return errors.New("this folder is no longer in Restiback")
+	}
+	return w.save(ctx, f.Path, FolderTag(f.ID), SkipArgs(f.SkipRebuildable, f.Skip), nil)
+}
+
+// save backs up one folder, trying again when the connection drops.
+func (w *worker) save(ctx context.Context, path, tag string, skip []string, each func(restic.Message)) error {
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		return fmt.Errorf("%w: %s", errFolderMissing, path)
+	}
+	// A list file, because restic would read [ ] in a folder name as a wildcard.
+	list := filepath.Join(store.Dir(), "runs", w.run.ID+".list")
+	if err := os.WriteFile(list, []byte(path), 0o600); err != nil {
+		return err
+	}
+	defer os.Remove(list)
+	args := append([]string{"backup", "--files-from-verbatim", list, "--tag", tag, retryLock}, skip...)
+	if each != nil {
+		args = append(args, "--verbose=2")
+	}
+	for try := 1; ; try++ {
+		w.phase("Saving")
+		w.run.Problems, w.run.ProblemCount = []store.Problem{}, 0
+		err := w.restic.Stream(ctx, func(m restic.Message) {
+			w.follow(m)
+			if each != nil {
+				each(m)
+			}
+		}, args...)
+		switch code := restic.Code(err); {
+		case code == 0 || code == restic.CodeIncomplete:
+			return nil
+		case ctx.Err() != nil:
+			return ctx.Err()
+		// A rerun carries on from what already arrived.
+		case try == 5 || code != 1 || !looksLikeConnection(err.Error()):
+			return err
+		}
+		w.phase("Connection lost, trying again soon")
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(try) * 30 * time.Second):
+		}
+	}
+}
+
+// program is the running executable, used to recognise other Restiback processes.
+func program() string {
+	p, err := os.Executable()
+	if err != nil {
+		return "restiback.exe"
+	}
+	return p
+}
+
+func pathExists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
+}
