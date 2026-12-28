@@ -1,0 +1,44 @@
+# How Restiback works
+
+## Parts
+
+- `main.go` has three ways to start: the window and tray icon, `tick`, and `job`. All three are the same `Restiback.exe`.
+- Windows Task Scheduler runs `Restiback.exe tick` every 15 minutes. It does whatever is due, then ends. Nothing has to stay in memory for backups to run.
+- The window starts `Restiback.exe job ID` for each backup, restore or offload. Closing the window does not stop the job.
+- The processes share one folder, `%USERPROFILE%\.restiback`: `config.json` for settings, `runs\` with one file per job including its progress, and `work.lock` so only one job works at a time.
+- Closing the window really closes it. Only the tray icon stays, which avoids keeping a browser engine in memory.
+
+Passwords are in the Windows Credential Manager, never in `config.json`. They reach restic through its environment, not its command line.
+
+## Snapshots
+
+Each folder backup is a restic snapshot with the tag `folder:ID`. An offloaded project is a snapshot with the tag `offload`.
+
+The weekly clean-up asks restic to forget old snapshots one folder tag at a time, and skips folders that are kept forever. Because it never asks about the `offload` tag, offloaded projects cannot expire.
+
+The list of offloaded projects is read from the storage, so it is also there on a new PC.
+
+## Offloading
+
+Offloading deletes files, so it is the strictest part. The folder is removed only when every step passes:
+
+1. Refuse system folders, whole drives and user profiles, and folders that hold the backups or Restiback itself.
+2. Save a snapshot. Stop if any file could not be read.
+3. Stream the snapshot back from the storage and compare every byte with the files on the PC.
+4. Rename the folder. Windows refuses this while any file in it is open.
+5. Check that every file is one that was compared and has not changed since, or is in a folder that was left out on purpose. Otherwise rename the folder back.
+6. Delete it.
+
+## Restoring
+
+Restores go into a temporary folder next to the target, which is renamed at the end. An interrupted restore therefore never looks finished. If the target exists, the restored copy gets “(restored)” in its name.
+
+## Storage logins
+
+For SFTP, the password is used once to install a new key on the server. The server's identity is remembered at that moment, and later connections are refused if it changes.
+
+## Not included
+
+- **Two-way sync.** Restic makes backups. Cloud drives cover using the same files on several PCs.
+- **Browsing old versions as a drive.** Restic cannot do that on Windows yet.
+- **macOS and Linux.** Everything specific to Windows is in `internal/platform`.

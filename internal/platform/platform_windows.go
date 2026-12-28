@@ -104,16 +104,23 @@ func FreeDriveLetters() []string {
 	return free
 }
 
-// Protect lets only the current user read a file. OpenSSH refuses private keys that others can read.
+// Protect lets only the current user use a file. OpenSSH refuses private keys that others can read.
+// It replaces the whole permission list, because entries added by other programs would otherwise stay.
 func Protect(file string) error {
-	u, err := user.Current()
+	me, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("icacls", file, "/inheritance:r", "/grant:r", "*"+u.Uid+":F")
-	Background(cmd)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("could not protect %s: %s", file, out)
+	list, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
+		AccessPermissions: windows.GENERIC_ALL,
+		AccessMode:        windows.SET_ACCESS,
+		Trustee:           windows.TRUSTEE{TrusteeForm: windows.TRUSTEE_IS_SID, TrusteeType: windows.TRUSTEE_IS_USER, TrusteeValue: windows.TrusteeValueFromSID(me.User.Sid)},
+	}}, nil)
+	if err != nil {
+		return err
+	}
+	if err := windows.SetNamedSecurityInfo(file, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, list, nil); err != nil {
+		return fmt.Errorf("could not protect %s: %w", file, err)
 	}
 	return nil
 }

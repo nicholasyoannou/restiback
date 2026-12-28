@@ -71,7 +71,7 @@ func NewClient(bin string, s store.Storage, password, s3key string, settings sto
 		r.Env = append(r.Env, "AWS_SECRET_ACCESS_KEY="+s3key)
 	}
 	if s.SSH != nil {
-		r.Global = append(r.Global, "-o", "sftp.command="+s.SSH.Command())
+		r.Global = append(r.Global, restic.Option("sftp.command", s.SSH.Command())...)
 	}
 	if settings.CacheDir != "" {
 		r.Env = append(r.Env, "RESTIC_CACHE_DIR="+settings.CacheDir)

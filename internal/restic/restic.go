@@ -301,6 +301,11 @@ func (c *Client) List(ctx context.Context, snapshot, dir string, deep bool, each
 	}, append(args, snapshot, dir)...)
 }
 
+// Option builds restic's "-o name=value" arguments. Restic reads the value as CSV, so quotes inside need doubling.
+func Option(name, value string) []string {
+	return []string{"-o", `"` + strings.ReplaceAll(name+"="+value, `"`, `""`) + `"`}
+}
+
 // SnapPath turns a path on this PC into the form restic uses inside snapshots.
 func SnapPath(local string) string {
 	if runtime.GOOS != "windows" {
