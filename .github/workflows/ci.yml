@@ -30,7 +30,15 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install the programs the tests drive
-        run: choco install restic rclone winfsp nsis --yes --no-progress
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          choco install rclone winfsp nsis --yes --no-progress
+          # Chocolatey's restic can lag behind the version Restiback needs.
+          gh release download v0.20.0 --repo restic/restic --pattern 'restic_*_windows_amd64.zip' --output restic.zip
+          Expand-Archive restic.zip "$env:RUNNER_TEMP\restic"
+          Move-Item "$env:RUNNER_TEMP\restic\*.exe" "$env:RUNNER_TEMP\restic\restic.exe"
+          "$env:RUNNER_TEMP\restic" >> $env:GITHUB_PATH
 
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)

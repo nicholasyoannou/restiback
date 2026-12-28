@@ -1,49 +1,121 @@
-# Restiback
+<p align="center"><img src="assets/icon.png" width="88" alt=""></p>
+<h1 align="center">Restiback</h1>
+<p align="center">Encrypted backups for Windows, and a safe way to move old projects off your PC and back again.</p>
+<p align="center">
+  <a href="../../releases/latest"><b>Download for Windows</b></a> &nbsp;·&nbsp;
+  <a href="docs/design.md">How it works</a> &nbsp;·&nbsp;
+  <a href="../../issues">Report a problem</a>
+</p>
+<p align="center"><a href="../../actions/workflows/ci.yml"><img src="../../actions/workflows/ci.yml/badge.svg" alt="CI status"></a></p>
 
-Encrypted backups for Windows that are easy to set up, with a way to move old projects off your PC and bring them back later. Restiback is a window on top of [restic](https://restic.net), so your backups can always be opened without it.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="The overview: everything is backed up, with the folder and recent activity below">
+</picture>
 
-> Restiback is new. Test a restore before you rely on it, and keep a second copy of anything you cannot lose.
+Restiback is a window on top of [restic](https://restic.net). Your backups are normal restic backups, so you can always open them without Restiback.
 
-![The overview, with one backed-up folder and recent activity](docs/screenshot.png)
+> [!NOTE]
+> Restiback is new. Try a restore before you rely on it, and keep a second copy of anything you cannot lose.
 
-## What it does
+## What you can do with it
 
-- **Backs up folders** every hour, day or week, or when you ask. Backups run even when the window is closed, and catch up after the PC was off.
-- **Skips what can be rebuilt**, such as `node_modules` and Rust build folders, plus anything you add.
-- **Keeps versions.** Bring back one file, a folder or everything from any earlier backup. Restoring never overwrites what is on your PC.
-- **Keeps folders forever** when you switch that on, so nothing in them expires.
-- **Offloads projects.** Restiback saves a permanent copy, reads it back and compares every byte, and only then removes the folder from your PC. One click brings it back.
-- **Clears rebuildable folders** to free up space, only where it can tell that a tool will make them again.
-- **Cloud drives:** folders that live in your storage and open like a normal drive.
-- **Tells you when something is wrong:** a Windows notification when a backup fails or none has run for days, and optionally a Discord or Healthchecks.io message. It also restores a few random files every month and compares them.
+**Back up folders.** Every hour, day or week, or when you ask. It works while the window is closed and catches up after your PC was off. Things that can be downloaded or built again, such as `node_modules`, are left out, and you can leave out more.
 
-Backups can go to a Hetzner Storage Box, a USB drive or folder, S3 storage, your own SFTP server, or any address restic accepts. Cloud drives need a Storage Box or an SFTP server.
+**Bring back any version.** One file, a folder or everything, from any earlier backup. Search by name across all versions. Restoring never overwrites what is on your PC.
 
-## Install
+**Move old projects off your PC.** Offloading saves a permanent copy, reads it back, compares every byte, and only then removes the folder. It never expires, and one click brings it back.
 
-Run `Restiback-x.y.z-setup.exe`. It installs for your user only and does not ask for administrator rights. A short guide then asks where your backups should go. Restiback downloads restic by itself and checks the download against the publisher's checksum.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/space-dark.png">
+  <img src="docs/images/space-light.png" alt="Free up space: a list of projects with their size and an Offload button">
+</picture>
 
-To update, run a newer setup file. While a backup or restore is running it changes nothing and asks you to try again later. Uninstalling removes the program, its schedule and its startup entry. Your backups always stay, and you choose whether your settings and saved password go.
+**Clear out what can be rebuilt.** Finds folders such as `node_modules` and Rust's `target`, and only offers those it knows a tool will make again.
 
-The setup file is not code-signed yet, so Windows may warn about it. Because Restiback schedules itself to run backups, Windows Defender may also block it as suspicious.
+**Keep big files in the cloud.** A cloud drive opens like a normal drive, but its files live in your storage.
 
-**Do not lose your backup password.** Nobody can open the backups without it. Settings has a recovery sheet to print.
+**Know when something is wrong.** You get a Windows notification when a backup fails or none has run for days. Messages to Discord or Healthchecks.io are optional. Every month Restiback restores a few random files to check that your backups work.
 
-## Build
+## Where backups can go
 
-You need Windows 10 or later, [Go](https://go.dev) 1.27 and [Node.js](https://nodejs.org) 22 or later.
+| Storage | Backups | Cloud drives |
+|---|:---:|:---:|
+| Hetzner Storage Box | ✓ | ✓ |
+| Your own server (SFTP) | ✓ | ✓ |
+| USB drive, other disk or network folder | ✓ | |
+| S3 storage, such as Backblaze B2 or Cloudflare R2 | ✓ | |
+| Any other [restic address](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html) | ✓ | |
+
+## Get started
+
+1. [Download the setup file](../../releases/latest) and run it. It installs for you only and needs no administrator rights.
+2. Choose where your backups go, and a backup password. Restiback downloads restic by itself.
+3. Pick a folder. The first backup starts right away.
+
+> [!IMPORTANT]
+> Nobody can open your backups without the backup password, and it cannot be reset. Keep it somewhere other than this PC. Settings has a recovery sheet to print.
+
+<details>
+<summary><b>Windows warns about the setup file</b></summary>
+
+The setup file is not code-signed yet, so Windows may say it does not know the publisher. Windows Defender may also block Restiback as suspicious, because it schedules itself to run your backups.
+
+You can check that a file was built from this source code with the [GitHub CLI](https://cli.github.com):
+
+```powershell
+gh attestation verify Restiback-0.1.0-setup.exe --repo OWNER/restiback
+```
+
+</details>
+
+## Updates
+
+Restiback asks GitHub once a day whether there is a new version, and tells you. It downloads and installs nothing until you click **Update now**. You can skip a version, or switch the check off in Settings.
+
+## Privacy
+
+Restiback has no accounts and collects nothing. It connects to your storage, to GitHub for the update check, to the publishers of restic, rclone and WinFsp when it needs to download them, and to an alert address if you enter one.
+
+## Questions
+
+<details>
+<summary><b>Is offloading the same as syncing?</b></summary>
+
+No. Syncing keeps two places the same, so deleting a file deletes it in both. Offloading keeps the copy when the folder leaves your PC.
+</details>
+
+<details>
+<summary><b>What happens to a folder I delete myself?</b></summary>
+
+It stays in the backups made before you deleted it. With <b>Keep forever</b> on, those never expire. Otherwise they are thinned out over about a year.
+</details>
+
+<details>
+<summary><b>Can I use a restic backup I already have?</b></summary>
+
+Yes. Choose the same storage, and enter the folder it is in and its password. Nothing is uploaded again.
+</details>
+
+<details>
+<summary><b>How is this different from Backrest?</b></summary>
+
+<a href="https://github.com/garethgeorge/backrest">Backrest</a> is a more mature restic interface that also runs on Linux, macOS and servers, and that you use in a browser. Restiback is a Windows app for one PC, with offloading and cloud drives.
+</details>
+
+## Build it yourself
+
+You need Windows 10 or later, [Go](https://go.dev) 1.27, [Node.js](https://nodejs.org) 22 or later, and [NSIS](https://nsis.sourceforge.io) for the setup file.
 
 ```powershell
 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 .\build.ps1
 ```
 
-The results are `bin\Restiback.exe` and, if [NSIS](https://nsis.sourceforge.io) is on the PATH, the setup file. `go test ./...` runs the tests. They use real backups in temporary folders and need `restic` on the PATH; the cloud drive test also needs `rclone` and WinFsp. Tests are skipped when a program is missing, so use `-v` to see which ones ran.
+`go test -v ./...` runs the tests. They make real backups in temporary folders and need restic, rclone and WinFsp. Tests skip themselves when one is missing. Set `RESTIBACK_HOME` to another folder to try things out without touching your own settings and passwords.
 
-Set `RESTIBACK_HOME` to another folder to try things out without touching your own settings and passwords.
-
-[How it works](docs/design.md) explains the design.
+To release, change the version in `window.go` and push a matching tag such as `v0.2.0`. GitHub builds the setup file into a draft release. Users are told about it once you publish the draft.
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). Found a security problem? See [SECURITY.md](SECURITY.md).

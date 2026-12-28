@@ -41,6 +41,14 @@ Restores go into a temporary folder next to the target, which is renamed at the 
 
 For SFTP, the password is used once to install a new key on the server. The server's identity is remembered at that moment, and later connections are refused if it changes.
 
+## Updates
+
+Release builds know which GitHub repository they came from. Once a day the program asks GitHub for the newest published release and compares versions. It then shows a notification, once per version, and a banner in the window.
+
+**Update now** downloads the setup file, checks it against the checksum GitHub publishes for it, and runs it. The setup program refuses while a backup or restore is running, so an update never interrupts one. Copies built by hand have no repository and never check.
+
+This trusts GitHub and whoever can publish a release there. The setup file is not signed yet.
+
 ## Not included
 
 - **Two-way sync.** Restic makes backups. Cloud drives cover using the same files on several PCs.

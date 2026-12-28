@@ -18,7 +18,7 @@ const checkEvery = 24 * time.Hour
 // offered is the newer version to tell the user about, if any.
 func offered(c store.Config) *store.Release {
 	r := c.Update.Release
-	if r == nil || r.Version == c.Update.Skipped || semver.Compare("v"+r.Version, "v"+version) <= 0 {
+	if r == nil || update.Repository == "" || r.Version == c.Update.Skipped || semver.Compare("v"+r.Version, "v"+version) <= 0 {
 		return nil
 	}
 	return r
