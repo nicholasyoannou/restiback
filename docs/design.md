@@ -22,6 +22,14 @@ The weekly clean-up asks restic to forget old snapshots one folder tag at a time
 
 The list of offloaded projects is read from the storage, so it is also there on a new PC.
 
+## Speed
+
+On a first backup, Windows Defender scans every file when restic opens it, and restic opens files one after another. That limits it to about 50 small files a second. Restiback therefore reads small new files shortly before restic, several at a time, so the scans are already done: restic then manages about 650 a second. Nothing is excluded from scanning.
+
+The same walk counts files, so restic does not have to. Later backups only open files that changed.
+
+Time left is estimated from what files and bytes have each cost so far, because a folder of small files says nothing about how long a video takes to upload.
+
 ## Offloading
 
 Offloading deletes files, so it is the strictest part. The folder is removed only when every step passes:

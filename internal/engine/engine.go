@@ -181,9 +181,14 @@ type worker struct {
 	phaseStart time.Time
 	lastSave   time.Time
 	meter      meter
+	since      time.Time // files older than this need no reading ahead
+	tally      *tally    // set while restic is saving, which then does not count itself
 }
 
 func (w *worker) phase(name string) {
+	if name != "Saving" {
+		w.tally = nil
+	}
 	w.run.Phase = name
 	w.run.Progress = store.Progress{}
 	w.phaseStart, w.meter = time.Now(), meter{}
@@ -203,7 +208,14 @@ func (w *worker) progress(p store.Progress) {
 func (w *worker) follow(m restic.Message) {
 	switch m.Type {
 	case "status":
-		w.progress(w.meter.add(m.ToProgress(), time.Now()))
+		p := m.ToProgress()
+		if t := w.tally; t != nil {
+			p.FilesTotal, p.BytesTotal, p.Counting = t.files.Load(), t.bytes.Load(), !t.done.Load()
+		}
+		if p.Current == "" {
+			p.Current = w.run.Progress.Current // restic often has nothing to show between small files
+		}
+		w.progress(w.meter.add(p, time.Now()))
 	case "error":
 		w.run.AddProblem(store.Problem{Path: m.Item, Message: explainFile(m.Error.Message)})
 	case "summary":
@@ -236,20 +248,22 @@ func escape(p string) string { return strings.ReplaceAll(p, "[", "[[]") }
 
 const retryLock = "--retry-lock=10m"
 
-// readers is how many files are read at once. Virus scanners add a delay to every file that is opened, so with
-// restic's own 2 a folder of small files goes at 43 files a second, and with 16 at about 150 (measured on an SSD).
-const readers = "--read-concurrency=16"
-
 func (w *worker) backup(ctx context.Context) error {
 	f, ok := w.cfg.FolderByID(w.run.FolderID)
 	if !ok {
 		return errors.New("this folder is no longer in Restiback")
 	}
-	return w.save(ctx, f.Path, FolderTag(f.ID), SkipArgs(f.SkipRebuildable, f.Skip), nil)
+	runs, err := store.Runs(0)
+	if err != nil {
+		return err
+	}
+	// Restic opens only files that changed since the last backup, so only those are worth reading ahead.
+	w.since = LastGood(f.ID, runs)
+	return w.save(ctx, f.Path, FolderTag(f.ID), f.SkipRebuildable, f.Skip, nil)
 }
 
 // save backs up one folder, trying again when the connection drops.
-func (w *worker) save(ctx context.Context, path, tag string, skip []string, each func(restic.Message)) error {
+func (w *worker) save(ctx context.Context, path, tag string, rebuildable bool, own []string, each func(restic.Message)) error {
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return fmt.Errorf("%w: %s", errFolderMissing, path)
 	}
@@ -259,10 +273,14 @@ func (w *worker) save(ctx context.Context, path, tag string, skip []string, each
 		return err
 	}
 	defer os.Remove(list)
-	args := append([]string{"backup", "--files-from-verbatim", list, "--tag", tag, retryLock, readers}, skip...)
+	args := append([]string{"backup", "--files-from-verbatim", list, "--tag", tag, retryLock, "--no-scan"}, SkipArgs(rebuildable, own)...)
 	if each != nil {
 		args = append(args, "--verbose=2")
 	}
+	w.tally = &tally{}
+	looking, stop := context.WithCancel(ctx)
+	defer stop()
+	go lookAhead(looking, path, newSkipRules(rebuildable, own), w.since, w.tally)
 	for try := 1; ; try++ {
 		w.phase("Saving")
 		w.run.Problems, w.run.ProblemCount = []store.Problem{}, 0

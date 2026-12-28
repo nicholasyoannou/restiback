@@ -15,8 +15,7 @@
 
 Restiback is a window on top of [restic](https://restic.net). Your backups are normal restic backups, so you can always open them without Restiback.
 
-> [!NOTE]
-> Restiback is new. Try a restore before you rely on it, and keep a second copy of anything you cannot lose.
+Restiback was put together for the primary purpose of being able to offload projects onto cloud storage without wanting to put the projects on a Git server. Whether that be Hetzner Cloud Storage or whatever external storage, it uses Restic to make this easier to manage, and keep an eye on. This tool is primarily to manage backups of my own projects and workflows, but is open sourced for public use. Before you use this project, you might want to consider [BackRest](https://github.com/garethgeorge/backrest) which is a more advanced, well-maintained solution compared to this. Nevertheless, if you want to contribute to this project by all means feel free to send a PR across.
 
 ## What you can do with it
 
@@ -55,19 +54,6 @@ Restiback is a window on top of [restic](https://restic.net). Your backups are n
 
 > [!IMPORTANT]
 > Nobody can open your backups without the backup password, and it cannot be reset. Keep it somewhere other than this PC. Settings has a recovery sheet to print.
-
-<details>
-<summary><b>Windows warns about the setup file</b></summary>
-
-The setup file is not code-signed yet, so Windows may say it does not know the publisher. Windows Defender may also block Restiback as suspicious, because it schedules itself to run your backups.
-
-You can check that a file was built from this source code with the [GitHub CLI](https://cli.github.com):
-
-```powershell
-gh attestation verify Restiback-0.1.0-setup.exe --repo OWNER/restiback
-```
-
-</details>
 
 ## Updates
 

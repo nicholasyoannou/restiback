@@ -57,7 +57,7 @@ func (w *worker) offload(ctx context.Context) error {
 	}
 
 	left := map[string]bool{} // left out of the copy because tools can rebuild it
-	err := w.save(ctx, path, TagOffload, SkipArgs(!w.run.Job.SaveRebuildable, nil), func(m restic.Message) {
+	err := w.save(ctx, path, TagOffload, !w.run.Job.SaveRebuildable, nil, func(m restic.Message) {
 		if m.Type == "excluded_item" {
 			left[key(path, m.Item)] = true
 		}

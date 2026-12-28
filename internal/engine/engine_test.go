@@ -170,7 +170,7 @@ func TestOffloadKeepsFolderWhenNotSafe(t *testing.T) {
 	c, _ := store.Load()
 	r, _ := Client(c)
 	w := &worker{cfg: c, restic: r, run: store.NewRun(store.KindOffload, "x")}
-	if err := w.save(context.Background(), app, TagOffload, nil, nil); err != nil {
+	if err := w.save(context.Background(), app, TagOffload, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	checked, err := w.compare(context.Background(), w.run.Result.Snapshot, app)
@@ -292,20 +292,57 @@ func TestDue(t *testing.T) {
 }
 
 func TestMeter(t *testing.T) {
+	const files, bytes = 1_000_000, 100e9
 	var m meter
 	start := time.Now()
-	at := func(sec int, done, total int64) store.Progress {
-		return m.add(store.Progress{BytesDone: done * 1000, BytesTotal: total * 1000, Percent: float64(done) / float64(total)}, start.Add(time.Duration(sec)*time.Second))
+	add := func(sec int, f, b int64, counting bool) store.Progress {
+		return m.add(store.Progress{FilesDone: f, BytesDone: b, FilesTotal: files, BytesTotal: bytes, Counting: counting}, start.Add(time.Duration(sec)*time.Second))
 	}
-	at(0, 0, 1000)
-	if p := at(5, 900, 2000); !p.Counting || p.Percent != 0 || p.SecondsLeft != 0 {
-		t.Errorf("while the total grows there must be no percentage or time left: %+v", p)
+	if p := add(0, 0, 0, true); p.Percent != 0 || p.SecondsLeft != 0 {
+		t.Errorf("no percentage or time left while counting: %+v", p)
 	}
-	if p := at(16, 1000, 2000); p.Counting || p.Percent != 0.5 || p.SecondsLeft == 0 {
-		t.Errorf("after the total settles: %+v", p)
+	// An hour of tiny files at 100 a second, then big files at 5 MB/s.
+	var p store.Progress
+	last := 0.0
+	step := func(sec int, f, b int64) {
+		if p = add(sec, f, b, false); p.Percent < last {
+			t.Fatalf("the bar went backwards at %d s: %v after %v", sec, p.Percent, last)
+		}
+		last = p.Percent
 	}
-	at(300, 1010, 2000)
-	if p := at(400, 1110, 2000); p.BytesPerSec > 1000 || p.SecondsLeft < 400 {
-		t.Errorf("an old burst must not count towards the speed now: %+v", p)
+	for s := 10; s <= 3600; s += 10 {
+		step(s, int64(s)*100, int64(s)*100*1000)
+	}
+	if p.FilesPerSec != 100 || p.SecondsLeft < 6*3600 || p.SecondsLeft > 20*3600 {
+		t.Errorf("tiny files must not make the big ones look endless: %d files/s, %.1f h left", p.FilesPerSec, float64(p.SecondsLeft)/3600)
+	}
+	for s := 10; s <= 3600; s += 10 {
+		step(3600+s, 360_000, 360e6+int64(s)*5e6)
+	}
+	want := float64(files-360_000)/100 + (bytes-360e6-3600*5e6)/5e6
+	if got := float64(p.SecondsLeft); got < want*0.8 || got > want*1.2 {
+		t.Errorf("after an hour of each: %.1f h left, want about %.1f", got/3600, want/3600)
+	}
+}
+
+func TestLookAheadCountsLikeRestic(t *testing.T) {
+	_, root := setUp(t)
+	put(t, filepath.Join(root, "app", "cache", "CACHEDIR.TAG"), cacheTag)
+	put(t, filepath.Join(root, "app", "cache", "big.bin"), "x")
+	put(t, filepath.Join(root, "not a cache", "CACHEDIR.TAG"), "something else")
+	put(t, filepath.Join(root, "Videos [old]", "a.mp4"), "x")
+	put(t, filepath.Join(root, "docs", "a.ISO"), "x")
+	put(t, filepath.Join(root, "docs", "private", "b.txt"), "x")
+	put(t, filepath.Join(root, "docs", "a", "keep.txt"), "kept")
+	skip := []string{"*.iso", filepath.Join(root, "Videos [old]"), "docs/private", " "}
+	store.Update(func(c *store.Config) error { c.Folders[0].Skip = skip; return nil })
+	run := do(t, store.KindBackup, store.Job{}, store.StatusOK)
+	var n tally
+	lookAhead(context.Background(), root, newSkipRules(true, skip), time.Time{}, &n)
+	if !n.done.Load() || n.files.Load() != run.Result.FilesTotal || n.bytes.Load() != run.Result.BytesTotal {
+		t.Errorf("counted %d files and %d bytes, restic saved %d and %d", n.files.Load(), n.bytes.Load(), run.Result.FilesTotal, run.Result.BytesTotal)
+	}
+	if run.Result.FilesTotal != 5+3 {
+		t.Errorf("restic saved %d files, want 8", run.Result.FilesTotal)
 	}
 }
