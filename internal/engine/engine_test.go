@@ -223,13 +223,29 @@ func TestExpiryAndKeepForever(t *testing.T) {
 	}
 }
 
-func TestLockedFileIsReported(t *testing.T) {
+// A file that another program has locked must be saved correctly or reported, but never be missing without a word.
+// Restic can read some locked files when it runs as administrator.
+func TestLockedFileIsSavedOrReported(t *testing.T) {
 	_, root := setUp(t)
-	unlock := lockFile(t, filepath.Join(root, "app", "main.txt"))
-	run := do(t, store.KindBackup, store.Job{}, store.StatusPartial)
-	unlock()
-	if run.ProblemCount != 1 || run.Problems[0].Message != "In use by another program" || !strings.HasSuffix(run.Problems[0].Path, "main.txt") {
-		t.Errorf("problems: %+v", run.Problems)
+	file := filepath.Join(root, "app", "main.txt")
+	run := store.NewRun(store.KindBackup, "x")
+	run.FolderID = "f1"
+	func() {
+		defer lockFile(t, file)()
+		Do(run)
+	}()
+	switch run.Status {
+	case store.StatusPartial:
+		if run.ProblemCount != 1 || run.Problems[0].Message != "In use by another program" || !strings.HasSuffix(run.Problems[0].Path, "main.txt") {
+			t.Errorf("problems: %+v", run.Problems)
+		}
+	case store.StatusOK:
+		back := do(t, store.KindRestore, store.Job{Snapshot: run.Result.Snapshot, Path: restic.SnapPath(root) + "/app/main.txt", IsFile: true, Target: file}, store.StatusOK)
+		if got := text(t, back.Result.Target); got != "one" {
+			t.Errorf("the locked file was saved as %q", got)
+		}
+	default:
+		t.Errorf("backup ended %s: %s", run.Status, run.Detail)
 	}
 }
 
@@ -344,5 +360,23 @@ func TestLookAheadCountsLikeRestic(t *testing.T) {
 	}
 	if run.Result.FilesTotal != 5+3 {
 		t.Errorf("restic saved %d files, want 8", run.Result.FilesTotal)
+	}
+}
+
+func TestLookAheadSkipsWhatResticHasDone(t *testing.T) {
+	root := t.TempDir()
+	for i := range 10 {
+		put(t, filepath.Join(root, string(rune('a'+i)), "f.txt"), "x")
+	}
+	var behind tally
+	behind.savedFiles.Store(7)
+	lookAhead(context.Background(), root, skipRules{}, time.Time{}, &behind)
+	if n := behind.read.Load(); n != 3 {
+		t.Errorf("read %d files ahead, want only the 3 restic has not done", n)
+	}
+	var later tally
+	lookAhead(context.Background(), root, skipRules{}, time.Now().Add(time.Hour), &later)
+	if n := later.read.Load(); n != 0 {
+		t.Errorf("read %d files that did not change", n)
 	}
 }

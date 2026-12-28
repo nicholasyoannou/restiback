@@ -112,6 +112,7 @@ type tally struct {
 	done         atomic.Bool // files and bytes are final
 
 	savedFiles, savedBytes atomic.Int64
+	read                   atomic.Int64 // files read ahead
 }
 
 // The reader stays only this far ahead of restic. Windows keeps what was just read in memory, where restic gets it
@@ -141,6 +142,7 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 		wg.Go(func() {
 			buf := make([]byte, 64<<10)
 			for p := range paths {
+				t.read.Add(1)
 				if f, err := os.Open(p); err == nil {
 					io.CopyBuffer(struct{ io.Writer }{io.Discard}, struct{ io.Reader }{f}, buf)
 					f.Close()
@@ -158,6 +160,11 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 		}
 		files++
 		bytes += info.Size()
+		// Restic can get in front, for example on files Defender already knows. Reading those again would keep the
+		// reader behind for good, so it only walks past them.
+		if files <= t.savedFiles.Load() {
+			return
+		}
 		if info.Size() > 0 && info.Size() <= aheadMaxSize && info.ModTime().After(since) {
 			select {
 			case paths <- path:
