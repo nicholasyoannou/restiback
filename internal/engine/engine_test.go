@@ -290,3 +290,22 @@ func TestDue(t *testing.T) {
 		t.Errorf("next daily run at %v", n)
 	}
 }
+
+func TestMeter(t *testing.T) {
+	var m meter
+	start := time.Now()
+	at := func(sec int, done, total int64) store.Progress {
+		return m.add(store.Progress{BytesDone: done * 1000, BytesTotal: total * 1000, Percent: float64(done) / float64(total)}, start.Add(time.Duration(sec)*time.Second))
+	}
+	at(0, 0, 1000)
+	if p := at(5, 900, 2000); !p.Counting || p.Percent != 0 || p.SecondsLeft != 0 {
+		t.Errorf("while the total grows there must be no percentage or time left: %+v", p)
+	}
+	if p := at(16, 1000, 2000); p.Counting || p.Percent != 0.5 || p.SecondsLeft == 0 {
+		t.Errorf("after the total settles: %+v", p)
+	}
+	at(300, 1010, 2000)
+	if p := at(400, 1110, 2000); p.BytesPerSec > 1000 || p.SecondsLeft < 400 {
+		t.Errorf("an old burst must not count towards the speed now: %+v", p)
+	}
+}

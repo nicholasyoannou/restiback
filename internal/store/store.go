@@ -245,6 +245,7 @@ type Progress struct {
 	BytesPerSec int64   `json:"bytesPerSec"`
 	SecondsLeft int64   `json:"secondsLeft"`
 	Current     string  `json:"current"`
+	Counting    bool    `json:"counting"` // the totals are still growing, so there is no percentage yet
 }
 
 // Result is what a finished job did.

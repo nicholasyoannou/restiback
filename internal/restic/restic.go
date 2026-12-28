@@ -333,11 +333,11 @@ func LocalPath(snap string) string {
 	return filepath.FromSlash(snap[1:2] + ":" + snap[2:])
 }
 
-// ToProgress converts a status line, given when the job started.
-func (m Message) ToProgress(started time.Time) store.Progress {
+// ToProgress converts a status line.
+func (m Message) ToProgress() store.Progress {
 	p := store.Progress{Percent: m.PercentDone, BytesDone: m.BytesDone + m.BytesRestored, BytesTotal: m.TotalBytes, FilesDone: m.FilesDone + m.FilesRestored, FilesTotal: m.TotalFiles}
 	if len(m.CurrentFiles) > 0 {
 		p.Current = m.CurrentFiles[0]
 	}
-	return p.WithSpeed(started)
+	return p
 }

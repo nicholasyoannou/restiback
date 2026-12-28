@@ -180,12 +180,13 @@ type worker struct {
 
 	phaseStart time.Time
 	lastSave   time.Time
+	meter      meter
 }
 
 func (w *worker) phase(name string) {
 	w.run.Phase = name
 	w.run.Progress = store.Progress{}
-	w.phaseStart = time.Now()
+	w.phaseStart, w.meter = time.Now(), meter{}
 	w.run.Save()
 }
 
@@ -202,7 +203,7 @@ func (w *worker) progress(p store.Progress) {
 func (w *worker) follow(m restic.Message) {
 	switch m.Type {
 	case "status":
-		w.progress(m.ToProgress(w.phaseStart))
+		w.progress(w.meter.add(m.ToProgress(), time.Now()))
 	case "error":
 		w.run.AddProblem(store.Problem{Path: m.Item, Message: explainFile(m.Error.Message)})
 	case "summary":
