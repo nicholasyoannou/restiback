@@ -165,6 +165,9 @@ func useStorage(ctx context.Context, s store.Storage, s3key, password string, cr
 }
 
 func schedule() error {
+	if os.Getenv("RESTIBACK_HOME") != "" {
+		return nil // Windows would start it without that setting, and so with the user's real folders
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return err

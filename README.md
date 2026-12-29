@@ -98,7 +98,7 @@ go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 .\build.ps1
 ```
 
-`go test -v ./...` runs the tests. They make real backups in temporary folders and need restic, rclone and WinFsp. Tests skip themselves when one is missing. Set `RESTIBACK_HOME` to another folder to try things out without touching your own settings and passwords.
+`go test -v ./...` runs the tests. They make real backups in temporary folders and need restic, rclone and WinFsp. Tests skip themselves when one is missing. Set `RESTIBACK_HOME` to another folder to try things out without touching your own settings and passwords. Nothing is scheduled then.
 
 To release, change the version in `window.go` and push a matching tag such as `v0.2.0`. GitHub builds the setup file into a draft release. Users are told about it once you publish the draft.
 

@@ -24,9 +24,9 @@ The list of offloaded projects is read from the storage, so it is also there on 
 
 ## Speed
 
-Windows Defender scans a file when restic opens it, and restic opens files one after another. That limits a first backup of small text files to about 20 a second on a laptop. Restiback therefore reads small new files just before restic, several at a time, so the scans are already done. In the same folders that gave 60 to 490 files a second. Nothing is excluded from scanning.
+Windows Defender scans a file when restic opens it, and restic opens files one after another. In folders of small text files that limited a first backup to 21 to 33 files a second on a laptop. Restiback therefore reads small new files shortly before restic, several at a time, so the scans are already done, which gave 80 to 285 files a second in the same folders. Nothing is excluded from scanning.
 
-The reader stays only about 200 files ahead. Defender forgets a scan as soon as Windows drops the file from memory, which takes seconds when little memory is free.
+The reader stays about 2000 files ahead. Closer, and restic catches up. Further, and a PC with little free memory has already dropped the files, and Defender has forgotten the scan.
 
 Restiback counts the files itself on the first backup. Later backups only open files that changed, and use the totals of the backup before.
 

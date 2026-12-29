@@ -12,10 +12,11 @@ import (
 	"time"
 )
 
-// Restic opens files one after another. Windows Defender scans a file at that moment, unless it did so very recently,
-// so a backup of many small text files crawls: about 20 a second on a laptop with 16 GB of memory. Reading the files
-// just before restic does, several at once, gets those scans out of the way: 60 to 490 a second in the same folders.
-// Restic's own --read-concurrency only helps with reading, which comes after opening.
+// Restic opens files one after another. Windows Defender scans a file at that moment, unless it did so recently, so a
+// backup of many small text files crawls. Reading the files shortly before restic does, several at once, gets those
+// scans out of the way. Measured on a laptop with 16 GB of memory and other programs running, in folders of JSON files:
+// 21 to 33 files a second without this, 80 to 285 with it. Restic's own --read-concurrency only helps with reading,
+// which comes after opening.
 
 const aheadMaxSize = 1 << 20 // for bigger files the scan is short compared to the upload
 
@@ -115,11 +116,11 @@ type tally struct {
 	read       atomic.Int64 // files read ahead
 }
 
-// The reader stays only this far ahead of restic. Defender forgets that it scanned a file as soon as Windows drops the
-// file from memory, which on a PC with little free memory takes seconds. 4000 files ahead did not help at all.
+// The reader stays only this far ahead of restic. Too close, and restic catches up with it. Too far, and a PC with little
+// free memory has dropped the files again, and Defender with them has forgotten the scan.
 const (
-	leadFiles = 200
-	leadBytes = 64 << 20
+	leadFiles = 2000
+	leadBytes = 128 << 20
 )
 
 // lookAhead counts the files, unless the totals are already known, and reads the small ones that changed after since.
