@@ -2,6 +2,7 @@ package engine
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -10,7 +11,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,16 +51,24 @@ type fileState struct {
 	mtime time.Time
 }
 
-// offload saves a folder for good, reads the whole copy back and compares it, and only then removes
-// the folder from this PC. If anything differs, nothing is removed.
+// Projects up to this size are read back file by file and compared byte by byte. For bigger ones that would take days,
+// because every small file is a separate request to the storage.
+const (
+	compareFiles = 2000
+	compareBytes = 1 << 30
+)
+
+// offload saves a folder for good, downloads the whole copy again to check it, and only then removes the folder from
+// this PC. If anything is wrong, nothing is removed.
 func (w *worker) offload(ctx context.Context) error {
 	path := w.run.Job.Path
 	if err := CheckOffload(w.cfg, path); err != nil {
 		return err
 	}
 
-	left := map[string]bool{} // left out of the copy because tools can rebuild it
-	err := w.save(ctx, path, TagOffload, !w.run.Job.SaveRebuildable, nil, func(m restic.Message) {
+	left := map[string]bool{}   // left out of the copy because tools can rebuild it
+	runTag := "run:" + w.run.ID // to find exactly this copy again
+	err := w.save(ctx, path, TagOffload+","+runTag, !w.run.Job.SaveRebuildable, nil, func(m restic.Message) {
 		if m.Type == "excluded_item" {
 			left[key(path, m.Item)] = true
 		}
@@ -69,8 +80,16 @@ func (w *worker) offload(ctx context.Context) error {
 		return errors.New("some files could not be read, so nothing was removed from this PC. Close programs that use this folder, then try again")
 	}
 
-	w.phase("Checking every file")
-	checked, err := w.compare(ctx, w.run.Result.Snapshot, path)
+	var checked map[string]fileState
+	if r := w.run.Result; r.FilesTotal <= compareFiles && r.BytesTotal <= compareBytes {
+		w.phase("Comparing every file")
+		checked, err = w.compare(ctx, r.Snapshot, path)
+	} else {
+		w.phase("Checking the saved copy")
+		if err = w.verifyStored(ctx, runTag); err == nil {
+			checked, err = w.listed(ctx, r.Snapshot, path)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -92,7 +111,7 @@ func (w *worker) offload(ctx context.Context) error {
 		return err
 	}
 	w.run.Result.BytesFreed = freed
-	if err := os.RemoveAll(aside); err != nil {
+	if err := platform.RemoveTree(aside, func(int64) {}); err != nil {
 		return fmt.Errorf("the permanent copy is saved, but part of the folder could not be removed and is now called %s: %w", aside, err)
 	}
 	return nil
@@ -112,6 +131,46 @@ func foldCase(s string) string {
 		return strings.ToLower(s)
 	}
 	return s
+}
+
+var packsDone = regexp.MustCompile(`([\\d.]+)%\\s+(\\d+) / (\\d+) packs`)
+
+// verifyStored downloads everything one snapshot consists of and lets restic check it against its checksums. Those
+// were made from the files on this PC when they were read, so this proves that the storage holds what was read.
+func (w *worker) verifyStored(ctx context.Context, tag string) error {
+	started := time.Now()
+	return w.restic.Pipe(ctx, func(r io.Reader) error {
+		s := bufio.NewScanner(r)
+		for s.Scan() {
+			m := packsDone.FindStringSubmatch(s.Text())
+			if m == nil {
+				continue
+			}
+			percent, _ := strconv.ParseFloat(m[1], 64)
+			p := store.Progress{Percent: percent / 100}
+			if p.Percent > 0 && p.Percent < 1 {
+				p.SecondsLeft = int64(time.Since(started).Seconds() * (1 - p.Percent) / p.Percent)
+			}
+			w.progress(p)
+		}
+		return s.Err()
+	}, "check", "--read-data", "--with-cache", "--tag", tag, retryLock)
+}
+
+// listed returns the size and time of every file in a snapshot. A file on this PC that still has both was not changed
+// since restic read it.
+func (w *worker) listed(ctx context.Context, snapshot, root string) (map[string]fileState, error) {
+	files := map[string]fileState{}
+	base := restic.SnapPath(root)
+	err := w.restic.List(ctx, snapshot, base, true, func(n restic.Node) {
+		if n.Type != "dir" {
+			files[foldCase(strings.TrimPrefix(n.Path, base+"/"))] = fileState{n.Size, n.MTime}
+		}
+	})
+	if err == nil && int64(len(files)) < w.run.Result.FilesTotal {
+		err = errors.New("the saved copy is not complete, so nothing was removed from this PC")
+	}
+	return files, err
 }
 
 // compare streams the saved copy back and checks every byte against the files in root.

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,6 +150,60 @@ func TestOffloadAndBringBack(t *testing.T) {
 	}
 	if exists(filepath.Join(app, "node_modules")) {
 		t.Error("rebuildable folders should have been left out")
+	}
+}
+
+func TestOffloadBigProject(t *testing.T) {
+	folder, root := setUp(t)
+	big := filepath.Join(root, "many [files]")
+	for i := range compareFiles + 5 {
+		put(t, filepath.Join(big, fmt.Sprint(i%40), fmt.Sprint(i, ".txt")), fmt.Sprint("text ", i))
+	}
+	put(t, filepath.Join(big, "package.json"), "{}")
+	put(t, filepath.Join(big, "node_modules", "m.js"), "x")
+	run := do(t, store.KindOffload, store.Job{Path: big}, store.StatusOK)
+	if exists(big) || exists(big+".restiback-removing") {
+		t.Fatal("the folder is still on this PC")
+	}
+	do(t, store.KindRestore, store.Job{Snapshot: run.Result.Snapshot, Path: restic.SnapPath(big), Target: big}, store.StatusOK)
+	if got := text(t, filepath.Join(big, "7", "1967.txt")); got != "text 1967" {
+		t.Errorf("came back as %q", got)
+	}
+
+	// Damaged data in the storage must be found, and the folder must stay.
+	packs, _ := filepath.Glob(filepath.Join(filepath.Dir(folder.Path), "repo", "data", "*", "*"))
+	for _, p := range packs {
+		os.Chmod(p, 0o644)
+		b, _ := os.ReadFile(p)
+		b[len(b)/2] ^= 1
+		os.WriteFile(p, b, 0o644)
+	}
+	do(t, store.KindOffload, store.Job{Path: big}, store.StatusFailed)
+	if !exists(filepath.Join(big, "7", "1967.txt")) {
+		t.Fatal("the folder was removed although its copy is damaged")
+	}
+}
+
+func TestListedNoticesChanges(t *testing.T) {
+	_, root := setUp(t)
+	app := filepath.Join(root, "app")
+	c, _ := store.Load()
+	r, _ := Client(c)
+	w := &worker{cfg: c, restic: r, run: store.NewRun(store.KindOffload, "x")}
+	w.run.Save()
+	if err := w.save(context.Background(), app, TagOffload, false, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	files, err := w.listed(context.Background(), w.run.Result.Snapshot, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unchanged(app, files, nil); err != nil {
+		t.Errorf("identical folder rejected: %v", err)
+	}
+	put(t, filepath.Join(app, "main.txt"), "ONE") // same size, other time
+	if _, err := unchanged(app, files, nil); err == nil {
+		t.Error("a file changed after saving was not noticed")
 	}
 }
 

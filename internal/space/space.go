@@ -55,6 +55,9 @@ func rebuildable(dir string) string {
 		_, err := os.Stat(filepath.Join(dir, name))
 		return err == nil
 	}
+	if strings.HasSuffix(dir, junkSuffix) {
+		return "nothing, it is left from an earlier removal"
+	}
 	switch strings.ToLower(filepath.Base(dir)) {
 	case "node_modules":
 		if beside("package.json") {
@@ -179,21 +182,27 @@ func treeSize(root string) (size int64) {
 	return size
 }
 
-// Delete removes one rebuildable folder. It checks again that the folder really is one, and that no
-// program is using it.
-func Delete(dir string) error {
+// Folders that are being deleted get this added to their name. After a crash the next scan offers what is left.
+const junkSuffix = ".restiback-junk"
+
+// SetAside takes one rebuildable folder out of the way, so that it can be deleted in the background, and returns its
+// new name. It checks again that the folder really is one, and that no program is using it.
+func SetAside(dir string) (string, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !info.IsDir() || rebuildable(dir) == "" || platform.ProtectedFolder(dir) {
-		return fmt.Errorf("%s cannot be rebuilt, so it was not removed", dir)
+		return "", fmt.Errorf("%s cannot be rebuilt, so it was not removed", dir)
 	}
-	aside := dir + ".restiback-removing"
+	if strings.HasSuffix(dir, junkSuffix) {
+		return dir, nil
+	}
+	aside := dir + junkSuffix
 	if err := platform.RenameFolder(dir, aside); errors.Is(err, platform.ErrInUse) {
-		return fmt.Errorf("%s is in use. Close the program that uses it, then try again", dir)
+		return "", fmt.Errorf("%s is in use. Close the program that uses it, then try again", dir)
 	} else if err != nil {
-		return err
+		return "", err
 	}
-	return os.RemoveAll(aside)
+	return aside, nil
 }

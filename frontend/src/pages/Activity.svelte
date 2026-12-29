@@ -1,14 +1,14 @@
 <script lang="ts">
   import { API, app, act } from "../lib/app.svelte";
   import { bytes, count, duration, when, status, what, outcome } from "../lib/format";
-  import RunCard from "../lib/RunCard.svelte";
+  import Runs from "../lib/Runs.svelte";
   const recent = $derived(app.data?.recent ?? []);
 </script>
 
 <div class="stack" style="gap: 18px">
   <div class="row"><div class="grow"><h1>Activity</h1><p class="soft">Everything Restiback has done, newest first.</p></div>
     <button onclick={() => act(() => API.TestRestore(), "Restore test started")}>Test a restore now</button></div>
-  {#each app.data?.active ?? [] as run (run.id)}<RunCard {run} />{/each}
+  <Runs runs={app.data?.active ?? []} />
   <div class="list">
     {#each recent as r (r.id)}
       {@const s = status(r)}

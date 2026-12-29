@@ -2,7 +2,7 @@
   import { CloudUpload, ShieldCheck, TriangleAlert, FolderPlus, RefreshCw } from "@lucide/svelte";
   import { API, app, act, go } from "../lib/app.svelte";
   import { bytes, when, schedule, status, what, outcome } from "../lib/format";
-  import RunCard from "../lib/RunCard.svelte";
+  import Runs from "../lib/Runs.svelte";
   import FolderEditor from "./FolderEditor.svelte";
 
   const d = $derived(app.data!);
@@ -36,7 +36,7 @@
     {:else}<button class="main" onclick={() => (adding = true)}><FolderPlus size={16} /> Add a folder</button>{/if}
   </div>
 
-  {#each active as run (run.id)}<RunCard {run} />{/each}
+  <Runs runs={active} />
 
   {#if folders.length}
     <section class="stack" style="gap: 8px">

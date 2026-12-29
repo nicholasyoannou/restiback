@@ -3,7 +3,7 @@
   import { API, app, act, go } from "../lib/app.svelte";
   import { bytes, count, when } from "../lib/format";
   import Modal from "../lib/Modal.svelte";
-  import RunCard from "../lib/RunCard.svelte";
+  import Runs from "../lib/Runs.svelte";
   import type { Version, Changes, Found } from "../../bindings/github.com/nicholasyoannou/restiback/internal/engine/models";
   import type { Node } from "../../bindings/github.com/nicholasyoannou/restiback/internal/restic/models";
 
@@ -91,7 +91,7 @@
 
 <div class="stack" style="gap: 18px">
   <div><h1>Restore</h1><p class="soft">Bring back a file or folder from any saved version. Nothing on this PC is overwritten.</p></div>
-  {#each (app.data?.active ?? []).filter((r) => r.kind === "restore") as run (run.id)}<RunCard {run} />{/each}
+  <Runs runs={(app.data?.active ?? []).filter((r) => r.kind === "restore")} />
   {#if !folders.length}
     <div class="card empty">Add a folder first. Its versions will show up here.</div>
   {:else}

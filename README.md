@@ -23,7 +23,7 @@ Restiback was put together for the primary purpose of being able to offload proj
 
 **Bring back any version.** One file, a folder or everything, from any earlier backup. Search by name across all versions. Restoring never overwrites what is on your PC.
 
-**Move old projects off your PC.** Offloading saves a permanent copy, reads it back, compares every byte, and only then removes the folder. It never expires, and one click brings it back.
+**Move old projects off your PC.** Offloading saves a permanent copy, downloads it again to check it, and only then removes the folder. It never expires, and one click brings it back.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/space-dark.png">

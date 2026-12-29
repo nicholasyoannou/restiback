@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ type API struct {
 	mu      sync.Mutex
 	pending *pending
 	scan    ScanState
+	removal Removal
 	free    uint64
 	total   uint64
 	checked time.Time
@@ -411,6 +413,15 @@ func (a *API) Offload(dir string, saveRebuildable bool) (string, error) {
 	if err := engine.CheckOffload(c, dir); err != nil {
 		return "", plain(err)
 	}
+	runs, err := store.Runs(0)
+	if err != nil {
+		return "", err
+	}
+	for _, r := range runs {
+		if r.Active() && r.Kind == store.KindOffload && strings.EqualFold(r.Job.Path, dir) {
+			return r.ID, nil // clicked twice
+		}
+	}
 	run := store.NewRun(store.KindOffload, filepath.Base(dir))
 	run.Job = store.Job{Path: dir, SaveRebuildable: saveRebuildable}
 	return start(run)
@@ -473,46 +484,62 @@ func (a *API) ScanState() ScanState {
 	return a.scan
 }
 
-// DeleteResult is what DeleteRebuildable did.
-type DeleteResult struct {
-	Freed  int64    `json:"freed"`
-	Errors []string `json:"errors"`
+// Removal is the deletion of rebuildable folders that goes on in the background.
+type Removal struct {
+	Total int64 `json:"total"`
+	Done  int64 `json:"done"`
 }
 
-// DeleteRebuildable removes rebuildable folders found by the last scan.
-func (a *API) DeleteRebuildable(paths []string) DeleteResult {
-	res := DeleteResult{Errors: []string{}}
-	for _, p := range paths {
-		a.mu.Lock()
-		size := int64(-1)
-		if a.scan.Report != nil {
-			for _, j := range a.scan.Report.Junk {
-				if j.Path == p {
-					size = j.Bytes
-				}
-			}
-		}
-		a.mu.Unlock()
-		if size < 0 {
-			res.Errors = append(res.Errors, p+" is not in the last scan")
-			continue
-		}
-		if err := space.Delete(p); err != nil {
-			res.Errors = append(res.Errors, err.Error())
-			continue
-		}
-		res.Freed += size
-		a.mu.Lock()
-		kept := a.scan.Report.Junk[:0:0]
-		for _, j := range a.scan.Report.Junk {
-			if j.Path != p {
-				kept = append(kept, j)
-			}
-		}
-		a.scan.Report.Junk = kept
-		a.mu.Unlock()
+// Removal returns how far the deletion is. Both are 0 when there is none.
+func (a *API) Removal() Removal {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.removal
+}
+
+// DeleteRebuildable takes rebuildable folders found by the last scan out of the way at once, and deletes them in the
+// background. It returns what could not be deleted.
+func (a *API) DeleteRebuildable(paths []string) []string {
+	problems, aside := []string{}, []string{}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.scan.Report == nil {
+		return []string{"measure again first"}
 	}
-	return res
+	kept := []space.Junk{}
+	for _, j := range a.scan.Report.Junk {
+		if !slices.Contains(paths, j.Path) {
+			kept = append(kept, j)
+			continue
+		}
+		to, err := space.SetAside(j.Path)
+		if err != nil {
+			problems, kept = append(problems, err.Error()), append(kept, j)
+			continue
+		}
+		aside = append(aside, to)
+		a.removal.Total += j.Bytes
+	}
+	a.scan.Report.Junk = kept
+	go func() {
+		for _, dir := range aside {
+			err := platform.RemoveTree(dir, func(n int64) {
+				a.mu.Lock()
+				a.removal.Done += n
+				a.mu.Unlock()
+			})
+			if err != nil {
+				platform.Notify("Could not delete everything", dir+": "+err.Error())
+			}
+		}
+		a.mu.Lock()
+		if a.removal.Done >= a.removal.Total {
+			a.removal = Removal{}
+		}
+		a.mu.Unlock()
+		changed()
+	}()
+	return problems
 }
 
 // FreeDriveLetters lists letters a new drive can use.

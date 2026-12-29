@@ -38,9 +38,9 @@ Offloading deletes files, so it is the strictest part. The folder is removed onl
 
 1. Refuse system folders, whole drives and user profiles, and folders that hold the backups or Restiback itself.
 2. Save a snapshot. Stop if any file could not be read.
-3. Stream the snapshot back from the storage and compare every byte with the files on the PC.
+3. Check the saved copy. Projects of up to 2000 files and 1 GB are streamed back and compared byte by byte. For bigger ones that would take days, because each small file is a separate request. There, restic downloads everything the snapshot consists of and checks it against its checksums, which were made when the files were read from this PC. The snapshot's list of files then stands in for the comparison.
 4. Rename the folder. Windows refuses this while any file in it is open.
-5. Check that every file is one that was compared and has not changed since, or is in a folder that was left out on purpose. Otherwise rename the folder back.
+5. Check that every file is in the checked copy with the same size and time, or is in a folder that was left out on purpose. Otherwise rename the folder back.
 6. Delete it.
 
 ## Restoring
