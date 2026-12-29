@@ -111,8 +111,8 @@ type tally struct {
 	files, bytes atomic.Int64
 	done         atomic.Bool // files and bytes are final
 
-	savedFiles, savedBytes atomic.Int64
-	read                   atomic.Int64 // files read ahead
+	savedFiles atomic.Int64
+	read       atomic.Int64 // files read ahead
 }
 
 // The reader stays only this far ahead of restic. Windows keeps what was just read in memory, where restic gets it
@@ -150,16 +150,27 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 			}
 		})
 	}
+	// What was read and restic has not reached yet. Files too big to read ahead are left out, or a single one of
+	// them would hold the reader back while restic goes through the small files before it alone.
+	type item struct{ at, size int64 }
+	var waiting []item
 	var files, bytes int64
 	r.walk(ctx, root, func(path string, info os.FileInfo) {
-		for ctx.Err() == nil && (files-t.savedFiles.Load() > leadFiles || bytes-t.savedBytes.Load() > leadBytes) {
+		files++
+		for {
+			saved := t.savedFiles.Load()
+			for len(waiting) > 0 && waiting[0].at <= saved {
+				bytes -= waiting[0].size
+				waiting = waiting[1:]
+			}
+			if ctx.Err() != nil || files-saved <= leadFiles && bytes <= leadBytes {
+				break
+			}
 			select {
 			case <-ctx.Done():
 			case <-time.After(50 * time.Millisecond):
 			}
 		}
-		files++
-		bytes += info.Size()
 		// Restic can get in front, for example on files Defender already knows. Reading those again would keep the
 		// reader behind for good, so it only walks past them.
 		if files <= t.savedFiles.Load() {
@@ -168,6 +179,8 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 		if info.Size() > 0 && info.Size() <= aheadMaxSize && info.ModTime().After(since) {
 			select {
 			case paths <- path:
+				bytes += info.Size()
+				waiting = append(waiting, item{files, info.Size()})
 			case <-ctx.Done():
 			}
 		}

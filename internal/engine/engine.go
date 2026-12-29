@@ -212,7 +212,6 @@ func (w *worker) follow(m restic.Message) {
 		p := m.ToProgress()
 		if t := w.tally; t != nil {
 			t.savedFiles.Store(p.FilesDone)
-			t.savedBytes.Store(p.BytesDone)
 			p.FilesTotal, p.BytesTotal, p.Counting = max(p.FilesDone, t.files.Load()), max(p.BytesDone, t.bytes.Load()), !t.done.Load()
 		}
 		if p.Current == "" {

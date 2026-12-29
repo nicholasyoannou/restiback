@@ -374,6 +374,22 @@ func TestLookAheadSkipsWhatResticHasDone(t *testing.T) {
 	if n := behind.read.Load(); n != 3 {
 		t.Errorf("read %d files ahead, want only the 3 restic has not done", n)
 	}
+
+	// One huge file must not stop the reader from getting to the small ones after it.
+	huge, err := os.Create(filepath.Join(root, "e", "huge.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	huge.Truncate(leadBytes * 2)
+	huge.Close()
+	var all tally
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	lookAhead(ctx, root, skipRules{}, time.Time{}, &all)
+	if n := all.read.Load(); n != 10 || ctx.Err() != nil {
+		t.Errorf("read %d of 10 small files around a huge one: %v", n, ctx.Err())
+	}
+
 	var later tally
 	lookAhead(context.Background(), root, skipRules{}, time.Now().Add(time.Hour), &later)
 	if n := later.read.Load(); n != 0 {
