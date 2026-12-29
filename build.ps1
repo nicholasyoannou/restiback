@@ -15,6 +15,14 @@ $from = "-X github.com/nicholasyoannou/restiback/internal/update.Repository=$env
 Run go build -tags production -trimpath "-ldflags=-s -w -H windowsgui $from" -o bin/Restiback.exe .
 Write-Host 'Built bin\Restiback.exe'
 
+# The licences of the libraries inside the program ask to be passed on with it.
+$libraries = @(Run go env GOROOT) + @(Run go list -tags production -deps -f '{{with .Module}}{{if not .Main}}{{.Dir}}{{end}}{{end}}' .) +
+    @(Run npm.cmd --prefix frontend ls --omit=dev --all --parseable | Select-Object -Skip 1) | Sort-Object -Unique
+$libraries | ForEach-Object {
+    $name = if ($_ -match '[\\/](?:node_modules|pkg[\\/]mod)[\\/](.+)$') { $Matches[1] } else { 'Go' }
+    Get-ChildItem $_ -File | Where-Object Name -Match '^(licen[cs]e|copying|notice)' | ForEach-Object { "==== $name", '', (Get-Content $_.FullName -Raw), '' }
+} | Set-Content bin/THIRD-PARTY.txt -Encoding utf8
+
 if (Get-Command makensis -ErrorAction SilentlyContinue) {
     $version = [regex]::Match((Get-Content window.go -Raw), 'version = "([\d.]+)"').Groups[1].Value
     Run wails3 generate webview2bootstrapper -dir packaging

@@ -67,6 +67,7 @@ Section
   SetOutPath "$INSTDIR"
   File "..\bin\${EXE}"
   File "/oname=LICENSE.txt" "..\LICENSE"
+  File "..\bin\THIRD-PARTY.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
 
@@ -104,6 +105,7 @@ Section "Uninstall"
   ${EndIf}
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD-PARTY.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NAME}.lnk"
