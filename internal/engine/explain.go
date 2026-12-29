@@ -61,6 +61,8 @@ func explainFile(s string) string {
 		return "No permission to read it"
 	case containsAny(s, "cannot find the file", "cannot find the path", "no such file"):
 		return "Disappeared while it was being saved"
+	case containsAny(s, "unsupported file type"):
+		return "A special link and not a real file, so there is nothing to save"
 	}
 	return s
 }
