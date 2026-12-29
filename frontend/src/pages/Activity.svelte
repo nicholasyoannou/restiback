@@ -16,7 +16,7 @@
         <summary class="row"><div class="grow"><b>{what(r)}</b><p class="soft small cut">{when(r.started)}. {outcome(r)}</p></div><span class="pill {s.tone}">{s.text}</span></summary>
         <div class="more small sel stack" style="gap: 8px">
           <p>Took {duration(r.finished ? (new Date(r.finished).getTime() - new Date(r.started).getTime()) / 1000 : 0)}{r.result.filesTotal ? `, ${count(r.result.filesTotal, "file")}, ${bytes(r.result.bytesTotal)} in total` : ""}</p>
-          {#if r.detail && r.detail !== r.error}<pre>{r.detail}</pre>{/if}
+          {#if r.detail && r.detail !== r.error && r.detail !== "interrupted"}<pre>{r.detail}</pre>{/if}
           {#if r.problems?.length}
             <div>{#each r.problems as p}<div class="problem"><span>{p.path}</span><span class="soft">{p.message}</span></div>{/each}</div>
             {#if r.problemCount > r.problems.length}<p class="soft">And {(r.problemCount - r.problems.length).toLocaleString()} more</p>{/if}

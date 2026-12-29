@@ -292,6 +292,7 @@ func TestDue(t *testing.T) {
 		{"PC was off for days", daily, run(day(24, 12, 1), store.StatusOK), day(28, 9, 0), true},
 		{"just failed", daily, run(day(28, 12, 0), store.StatusFailed), day(28, 12, 30), false},
 		{"failed an hour ago", daily, run(day(28, 12, 0), store.StatusFailed), day(28, 13, 0), true},
+		{"cut off by a shutdown", daily, []store.Run{{Kind: store.KindBackup, FolderID: "f", Started: day(28, 12, 0), Status: store.StatusFailed, Detail: interrupted}}, day(28, 12, 20), true},
 		{"cancelled by the user", daily, run(day(28, 12, 0), store.StatusCancelled), day(28, 15, 0), false},
 		{"weekly, wrong day", weekly, run(day(27, 9, 31), store.StatusOK), day(28, 10, 0), false},
 		{"weekly, Sunday", weekly, run(day(20, 9, 31), store.StatusOK), day(27, 9, 30), true},

@@ -78,8 +78,7 @@ func due(f store.Folder, runs []store.Run, now time.Time) bool {
 		case store.StatusOK, store.StatusPartial, store.StatusCancelled:
 			return false
 		}
-		// Failed, or interrupted by a shutdown.
-		return now.Sub(r.Started) >= retryAfter
+		return r.Detail == interrupted || now.Sub(r.Started) >= retryAfter
 	}
 	return true
 }
@@ -150,6 +149,9 @@ func Backup(f store.Folder) *store.Run {
 	return run
 }
 
+// interrupted is the detail of a run whose process disappeared. There is no reason to wait before trying that again.
+const interrupted = "interrupted"
+
 // MarkInterrupted closes records of runs whose process is gone, for example after a power cut.
 func MarkInterrupted() {
 	runs, _ := store.Runs(50)
@@ -160,6 +162,7 @@ func MarkInterrupted() {
 		}
 		if r.Active() && !platform.ProcessRunning(r.PID, program()) {
 			r.Finished, r.Status, r.Phase = &now, store.StatusFailed, ""
+			r.Detail = interrupted
 			r.Error = "Interrupted, for example because the PC was turned off. The next run carries on from here."
 			r.Save()
 		}
