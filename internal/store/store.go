@@ -40,6 +40,8 @@ type Config struct {
 	Settings Settings      `json:"settings"`
 	State    ScheduleState `json:"state"`
 	Update   UpdateState   `json:"update"`
+
+	TrayExplained bool `json:"trayExplained,omitempty"` // the user was told that closing the window leaves the tray icon
 }
 
 // Storage is where backups go.

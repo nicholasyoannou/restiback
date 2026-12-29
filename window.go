@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -28,8 +29,11 @@ var assets embed.FS
 var icon []byte
 
 var (
-	windowLock sync.Mutex
+	windowLock sync.Mutex // only for the two below. Never hold it while calling Wails, see openWindow
 	window     *application.WebviewWindow
+	opening    bool
+
+	quitting atomic.Bool
 )
 
 // changed tells the window to ask for the current state again.
@@ -79,7 +83,7 @@ func runWindow(hidden bool) {
 		}
 	})
 	menu.AddSeparator()
-	menu.Add("Quit").OnClick(func(*application.Context) { app.Quit() })
+	menu.Add("Quit").OnClick(func(*application.Context) { quitting.Store(true); app.Quit() })
 	tray.SetMenu(menu)
 	tray.OnClick(showWindow)
 
@@ -107,22 +111,57 @@ func runWindow(hidden bool) {
 // showWindow opens the window, or brings it to the front. Closing really closes it, so while only the
 // tray icon is left Restiback needs little memory.
 func showWindow() {
-	windowLock.Lock()
-	defer windowLock.Unlock()
-	if window != nil {
-		window.Restore()
-		window.Focus()
-		return
+	if open := openWindow(newWindow); open != nil {
+		open.Restore()
+		open.Focus()
 	}
-	window = application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
+}
+
+// openWindow returns the window if there is one, and otherwise creates it. Creating it takes a moment, in which Windows
+// can deliver another click on the same thread. That click has nothing left to do, and must not wait for this one.
+func openWindow(create func() *application.WebviewWindow) *application.WebviewWindow {
+	windowLock.Lock()
+	open, busy := window, opening
+	opening = open == nil
+	windowLock.Unlock()
+	if open != nil || busy {
+		return open
+	}
+	w := create()
+	windowLock.Lock()
+	window, opening = w, false
+	windowLock.Unlock()
+	return nil
+}
+
+func newWindow() *application.WebviewWindow {
+	w := application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Restiback", Width: 1080, Height: 740, MinWidth: 820, MinHeight: 560, URL: "/",
 		BackgroundColour: application.NewRGB(17, 20, 24), DefaultContextMenuDisabled: true,
 	})
-	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		windowLock.Lock()
 		window = nil
 		windowLock.Unlock()
+		go tellAboutTray()
 	})
+	return w
+}
+
+// tellAboutTray explains the first time that closing the window leaves the tray icon.
+func tellAboutTray() {
+	if quitting.Load() {
+		return
+	}
+	first := false
+	err := store.Update(func(c *store.Config) error {
+		first = !c.TrayExplained
+		c.TrayExplained = true
+		return nil
+	})
+	if err == nil && first {
+		platform.Notify("Restiback is still in the tray", "Click its icon to open it again. To close it completely, right-click the icon and choose Quit. Scheduled backups run either way.")
+	}
 }
 
 // watch notices what other Restiback processes write, and keeps the window and tray up to date.
