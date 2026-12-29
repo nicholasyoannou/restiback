@@ -34,7 +34,7 @@ Restiback was put together for the primary purpose of being able to offload proj
 
 **Keep big files in the cloud.** A cloud drive opens like a normal drive, but its files live in your storage.
 
-**Know when something is wrong.** You get a Windows notification when a backup fails or none has run for days. Messages to Discord or Healthchecks.io are optional. Every month Restiback restores a few random files to check that your backups work.
+**Know when something is wrong.** You get a Windows notification when a backup fails or none has run for days. Messages to Discord or Healthchecks.io are optional. If a folder contains links to a folder somewhere else, only the links are saved, so Restiback tells you and offers to back up that folder too. Every month Restiback restores a few random files to check that your backups work.
 
 ## Where backups can go
 

@@ -54,6 +54,8 @@ type FolderView struct {
 	LastGood *time.Time `json:"lastGood"`
 	Next     *time.Time `json:"next"`
 	Missing  bool       `json:"missing"`
+
+	Linked []store.Linked `json:"linked"` // folders elsewhere that it links to and that are not backed up
 }
 
 // DriveView is a cloud drive with its current state.
@@ -102,7 +104,7 @@ func (a *API) Overview() (Overview, error) {
 	o := Overview{Storage: c.Storage, Settings: c.Settings, Folders: []FolderView{}, Drives: []DriveView{}, Active: []store.Run{}, Recent: []store.Run{},
 		LastRestoreTest: timeOrNil(c.State.LastRestoreTest), DriveHelper: platform.WinFspInstalled(), Rebuildable: engine.Rebuildable, Version: version, Update: offered(c), CanUpdate: update.Repository != ""}
 	for _, f := range c.Folders {
-		v := FolderView{Folder: f, LastGood: timeOrNil(engine.LastGood(f.ID, runs)), Next: timeOrNil(engine.Next(f.Schedule, now))}
+		v := FolderView{Folder: f, LastGood: timeOrNil(engine.LastGood(f.ID, runs)), Next: timeOrNil(engine.Next(f.Schedule, now)), Linked: engine.NotSaved(f, runs, c)}
 		for i := range runs {
 			if runs[i].Kind == store.KindBackup && runs[i].FolderID == f.ID {
 				v.Last = &runs[i]
@@ -228,6 +230,9 @@ func (a *API) SaveFolder(f store.Folder) (string, error) {
 	if f.Name = strings.TrimSpace(f.Name); f.Name == "" {
 		f.Name = filepath.Base(f.Path)
 	}
+	if f.ID == "" {
+		f.Path = engine.RealFolder(f.Path) // of a link, restic would save only the link
+	}
 	switch f.Schedule.Every {
 	case "hourly", "manual":
 	case "daily", "weekly":
@@ -270,6 +275,19 @@ func (a *API) SaveFolder(f store.Folder) (string, error) {
 	})
 	changed()
 	return f.ID, err
+}
+
+// LeaveOut stops the warning that a linked folder is not backed up.
+func (a *API) LeaveOut(id, linked string) error {
+	defer changed()
+	return store.Update(func(c *store.Config) error {
+		for i := range c.Folders {
+			if c.Folders[i].ID == id {
+				c.Folders[i].LeftOut = append(c.Folders[i].LeftOut, linked)
+			}
+		}
+		return nil
+	})
 }
 
 // RemoveFolder stops backing up a folder. Its saved versions stay in the storage.

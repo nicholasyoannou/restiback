@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -292,7 +293,11 @@ func (w *worker) save(ctx context.Context, path, tag string, rebuildable bool, o
 	}
 	looking, stop := context.WithCancel(ctx)
 	defer stop()
-	go lookAhead(looking, path, newSkipRules(rebuildable, own), w.since, t)
+	looked := make(chan struct{})
+	go func() {
+		defer close(looked)
+		lookAhead(looking, path, newSkipRules(rebuildable, own), w.since, t)
+	}()
 	for try := 1; ; try++ {
 		w.phase("Saving")
 		w.tally = t
@@ -305,6 +310,13 @@ func (w *worker) save(ctx context.Context, path, tag string, rebuildable bool, o
 		}, args...)
 		switch code := restic.Code(err); {
 		case code == 0 || code == restic.CodeIncomplete:
+			t.savedFiles.Store(math.MaxInt64) // nothing left to read, only links to find
+			<-looked
+			saved := []string{path}
+			for _, f := range w.cfg.Folders {
+				saved = append(saved, f.Path)
+			}
+			w.run.Linked = groupLinks(t.links, saved)
 			return nil
 		case ctx.Err() != nil:
 			return ctx.Err()

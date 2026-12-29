@@ -69,6 +69,7 @@ type Folder struct {
 	KeepForever     bool     `json:"keepForever"`
 	SkipRebuildable bool     `json:"skipRebuildable"`
 	Skip            []string `json:"skip"`
+	LeftOut         []string `json:"leftOut,omitempty"` // linked folders elsewhere that the user does not want backed up
 }
 
 // Schedule says when a folder is backed up.
@@ -244,6 +245,15 @@ type Run struct {
 
 	Problems     []Problem `json:"problems"` // the first maxProblems
 	ProblemCount int       `json:"problemCount"`
+
+	Linked []Linked `json:"linked,omitempty"`
+}
+
+// Linked is a folder outside the backed-up ones that links in a backed-up folder lead to. What is in it was not saved.
+type Linked struct {
+	Path  string `json:"path"`
+	Links int    `json:"links"`
+	At    string `json:"at"` // the first of the links
 }
 
 // Job holds the inputs of an offload or restore.

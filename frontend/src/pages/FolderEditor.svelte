@@ -3,10 +3,11 @@
   import Modal from "../lib/Modal.svelte";
   import { API, app, act, say, type Folder } from "../lib/app.svelte";
   import { weekdays } from "../lib/format";
-  let { folder, onclose, intro = "" }: { folder?: Folder; onclose: () => void; intro?: string } = $props();
+  // start fills in a new folder.
+  let { folder, start, onclose, intro = "" }: { folder?: Folder; start?: Folder; onclose: () => void; intro?: string } = $props();
 
   // svelte-ignore state_referenced_locally
-  let f = $state<Folder>(folder ? $state.snapshot(folder) as Folder
+  let f = $state<Folder>(folder || start ? $state.snapshot(folder ?? start) as Folder
     : { id: "", name: "", path: "", schedule: { every: "daily", at: "12:00", weekday: 0 }, keepForever: false, skipRebuildable: true, skip: [] });
   let skip = $state<string[]>([...(f.skip ?? [])]);
   let entry = $state("");
@@ -68,7 +69,7 @@
     {#if !folder}<label class="check"><input type="checkbox" bind:checked={backUp} /><span>Start the first backup now</span></label>{/if}
   {/snippet}
   {#snippet actions()}
-    <button type="button" onclick={onclose}>{intro ? "Skip for now" : "Cancel"}</button>
+    <button type="button" onclick={onclose}>{intro && !start ? "Skip for now" : "Cancel"}</button>
     <button type="button" class="main" disabled={!f.path} onclick={save}>{folder ? "Save" : "Add folder"}</button>
   {/snippet}
 </Modal>

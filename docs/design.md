@@ -22,6 +22,10 @@ The weekly clean-up asks restic to forget old snapshots one folder tag at a time
 
 The list of offloaded projects is read from the storage, so it is also there on a new PC.
 
+## Links
+
+Restic saves a link or junction to a folder as a link, without what is in that folder. While Restiback walks through a folder to read ahead, it also follows each link to see where it ends. Folders that are not part of any backed-up folder are listed with the backup, and the window offers to add them. Several folders next to each other are offered as the one folder they are in, but never as a whole drive, the user's own folder or a folder around the one being backed up. The warning is about folders only: a link to a single file elsewhere is not reported.
+
 ## Speed
 
 The first backup of many small text files is slow, because Windows Defender scans each file when it is opened, and restic opens files one after another. Restiback reads small new files shortly before restic, several at a time, so part of that work is done already. In a folder of JSON files on a laptop this gave 30 to 56 files a second instead of 21 to 33. Defender itself managed 50 to 110. Images go at several hundred a second. Nothing is excluded from scanning.

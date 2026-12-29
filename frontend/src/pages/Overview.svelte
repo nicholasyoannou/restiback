@@ -10,6 +10,7 @@
   const active = $derived(d.active ?? []);
   let adding = $state(false);
   const bad = $derived(folders.filter((f) => f.missing || f.last?.status === "failed"));
+  const linked = $derived(folders.some((f) => f.linked?.length));
   const last = $derived(folders.map((f) => f.lastGood).filter((t) => t).sort().at(-1));
   // The very first backup can take hours. That is normal, so it should not look like a warning.
   const starting = $derived(!last && !bad.length && active.some((r) => r.kind === "backup"));
@@ -19,8 +20,9 @@
     : bad.length ? `${bad.map((f) => f.name).join(", ")} ${bad.length === 1 ? "needs" : "need"} attention`
     : !last ? "The first backup has not finished yet"
     : folders.some((f) => !f.lastGood) ? "Some folders have no backup yet"
+    : linked ? "Backed up, except some linked folders"
     : "Everything is backed up");
-  const allGood = $derived(folders.length > 0 && !bad.length && folders.every((f) => f.lastGood));
+  const allGood = $derived(folders.length > 0 && !bad.length && !linked && folders.every((f) => f.lastGood));
   const all = () => act(async () => { for (const f of folders) await API.BackupNow(f.id); });
 </script>
 
@@ -47,6 +49,7 @@
           <div class="row">
             <div class="grow"><b>{f.name}</b><p class="soft small cut">{schedule(f)}{f.keepForever ? ", kept forever" : ""}</p></div>
             <span class="soft small">{f.last?.result.bytesTotal ? bytes(f.last.result.bytesTotal) : ""}</span>
+            {#if f.linked?.length}<button class="small" onclick={() => go("folders")}>See linked folders</button>{/if}
             <span class="pill {f.missing ? 'bad' : s.tone}">{f.missing ? "Folder not found" : s.text}</span>
           </div>
         {/each}

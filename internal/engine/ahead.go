@@ -80,8 +80,8 @@ func isCache(dir string) bool {
 	return err == nil && string(b) == cacheTag
 }
 
-// walk calls each for every file that is not left out, in the order restic reads them.
-func (r skipRules) walk(ctx context.Context, dir string, each func(path string, info os.FileInfo)) {
+// walk calls each for every file that is not left out, in the order restic reads them, and link for every link.
+func (r skipRules) walk(ctx context.Context, dir string, each func(path string, info os.FileInfo), link func(path string)) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || ctx.Err() != nil {
 		return
@@ -102,7 +102,9 @@ func (r skipRules) walk(ctx context.Context, dir string, each func(path string, 
 			continue
 		}
 		if e.IsDir() {
-			r.walk(ctx, path, each)
+			r.walk(ctx, path, each, link)
+		} else if e.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 { // Go calls a junction irregular
+			link(path)
 		} else if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
 			each(path, info)
 		}
@@ -116,6 +118,8 @@ type tally struct {
 
 	savedFiles atomic.Int64
 	read       atomic.Int64 // files read ahead
+
+	links []linkTo // links to folders, complete once lookAhead has returned
 }
 
 // The reader stays only this far ahead of restic. Too close, and restic catches up with it. Too far, and a PC with little
@@ -125,7 +129,8 @@ const (
 	leadBytes = 128 << 20
 )
 
-// lookAhead counts the files, unless the totals are already known, and reads the small ones that changed after since.
+// lookAhead counts the files, unless the totals are already known, reads the small ones that changed after since, and
+// notes the links to other folders.
 // It returns when both are finished or ctx ends.
 func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t *tally) {
 	var wg sync.WaitGroup
@@ -135,7 +140,7 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 			r.walk(ctx, root, func(_ string, info os.FileInfo) {
 				t.files.Add(1)
 				t.bytes.Add(info.Size())
-			})
+			}, func(string) {})
 			t.done.Store(ctx.Err() == nil)
 		})
 	}
@@ -186,6 +191,10 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 				waiting = append(waiting, item{files, info.Size()})
 			case <-ctx.Done():
 			}
+		}
+	}, func(path string) {
+		if to := RealFolder(path); to != "" {
+			t.links = append(t.links, linkTo{path, to})
 		}
 	})
 	close(paths)
