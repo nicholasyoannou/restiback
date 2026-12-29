@@ -13,10 +13,12 @@ import (
 )
 
 // Restic opens files one after another. Windows Defender scans a file at that moment, unless it did so recently, so a
-// backup of many small text files crawls. Reading the files shortly before restic does, several at once, gets those
-// scans out of the way. Measured on a laptop with 16 GB of memory and other programs running, in folders of JSON files:
-// 21 to 33 files a second without this, 80 to 285 with it. Restic's own --read-concurrency only helps with reading,
-// which comes after opening.
+// backup of many small text files crawls. Reading the files shortly before restic does, several at once, gets part of
+// those scans out of the way. In a folder of JSON files on a laptop that made 30 to 56 files a second out of 21 to 33.
+// Much more is not possible: reading alone, with 14 readers and no restic, reached 50 to 110, because Defender needs
+// about 17 ms of CPU time for each. Files it does not find worth a close look, such as images, go at several hundred.
+//
+// To measure this again, use files that nothing has read for a while. A second read takes no time at all.
 
 const aheadMaxSize = 1 << 20 // for bigger files the scan is short compared to the upload
 

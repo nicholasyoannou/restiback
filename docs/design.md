@@ -24,13 +24,11 @@ The list of offloaded projects is read from the storage, so it is also there on 
 
 ## Speed
 
-Windows Defender scans a file when restic opens it, and restic opens files one after another. In folders of small text files that limited a first backup to 21 to 33 files a second on a laptop. Restiback therefore reads small new files shortly before restic, several at a time, so the scans are already done, which gave 80 to 285 files a second in the same folders. Nothing is excluded from scanning.
-
-The reader stays about 2000 files ahead. Closer, and restic catches up. Further, and a PC with little free memory has already dropped the files, and Defender has forgotten the scan.
+The first backup of many small text files is slow, because Windows Defender scans each file when it is opened, and restic opens files one after another. Restiback reads small new files shortly before restic, several at a time, so part of that work is done already. In a folder of JSON files on a laptop this gave 30 to 56 files a second instead of 21 to 33. Defender itself managed 50 to 110. Images go at several hundred a second. Nothing is excluded from scanning.
 
 Restiback counts the files itself on the first backup. Later backups only open files that changed, and use the totals of the backup before.
 
-Windows gives scheduled tasks low disk priority by default, which can slow a backup down more than ten times while other programs use the disk. Restiback's task asks for normal disk priority, and gives restic a low CPU priority instead.
+Windows gives scheduled tasks low disk priority by default, which holds a backup up while other programs use the disk. Restiback's task asks for normal disk priority, and gives restic a low CPU priority instead.
 
 Time left is estimated from what files and bytes have each cost so far, because a folder of small files says nothing about how long a video takes to upload.
 

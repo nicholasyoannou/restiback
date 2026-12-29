@@ -224,7 +224,7 @@ func scheduleName() string {
 }
 
 // Tasks normally run at priority 7, which also gives them low disk priority. Any other program using the disk then
-// slows a backup to a crawl: 30 to 150 small files a second instead of over 1000. Restic still gets a low CPU priority.
+// holds the backup up. Restic still gets a low CPU priority.
 const taskPriority = "<Priority>6</Priority>"
 
 // Schedule makes Windows run "program tick" every 15 minutes, with no window and no program left running.

@@ -342,6 +342,25 @@ func TestMeter(t *testing.T) {
 	}
 }
 
+func TestMeterAfterResuming(t *testing.T) {
+	var m meter
+	start := time.Now()
+	var p store.Progress
+	add := func(sec int, files, bytes float64) {
+		p = m.add(store.Progress{FilesDone: int64(files), BytesDone: int64(bytes), FilesTotal: 1_000_000, BytesTotal: 180e9}, start.Add(time.Duration(sec)*time.Second))
+	}
+	add(0, 0, 0)
+	for s := 10; s <= 60; s += 10 { // already in the storage: 25 MB/s
+		add(s, float64(s)*20, float64(s)*25e6)
+	}
+	for s := 10; s <= 3600; s += 10 { // then new small files: 40 a second, 2 MB/s
+		add(60+s, 1200+float64(s)*40, 1.5e9+float64(s)*2e6)
+	}
+	if h := float64(p.SecondsLeft) / 3600; h < 12 {
+		t.Errorf("a quick start must not hide a long rest: %.1f h left", h)
+	}
+}
+
 func TestLookAheadCountsLikeRestic(t *testing.T) {
 	_, root := setUp(t)
 	put(t, filepath.Join(root, "app", "cache", "CACHEDIR.TAG"), cacheTag)

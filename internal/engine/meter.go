@@ -47,7 +47,10 @@ func (m *meter) add(p store.Progress, now time.Time) store.Progress {
 	if t := now.Sub(m.last.at).Seconds(); t >= 10 {
 		f, b := float64(s.files-m.last.files)*guessPerFile, float64(s.bytes-m.last.bytes)*guessPerByte
 		const fade = 0.995 // slowly forget, so a change of network is noticed
-		m.ff, m.fb, m.bb, m.ft, m.bt = m.ff*fade+f*f, m.fb*fade+f*b, m.bb*fade+b*b, m.ft*fade+f*t, m.bt*fade+b*t
+		// Without this weight, a short burst of data that was already in the storage would count more than hours of
+		// real uploading.
+		w := 1 / max(1e-3, f+b)
+		m.ff, m.fb, m.bb, m.ft, m.bt = m.ff*fade+w*f*f, m.fb*fade+w*f*b, m.bb*fade+w*b*b, m.ft*fade+w*f*t, m.bt*fade+w*b*t
 		m.last = s
 	}
 	if p.Counting || p.FilesTotal == 0 {
@@ -63,7 +66,7 @@ func (m *meter) add(p store.Progress, now time.Time) store.Progress {
 
 // fit says how much slower or faster than guessed files and bytes go.
 func (m *meter) fit() (perFile, perByte float64) {
-	const w = guessWeight * guessWeight
+	const w = guessWeight
 	ff, bb, ft, bt := m.ff+w, m.bb+w, m.ft+w, m.bt+w
 	det := ff*bb - m.fb*m.fb
 	return max(0.05, (ft*bb-bt*m.fb)/det), max(0.05, (bt*ff-ft*m.fb)/det)
