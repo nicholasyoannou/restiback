@@ -148,6 +148,9 @@ func dispatch(ctx context.Context, run *store.Run) error {
 		clean, done := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer done()
 		r.Output(clean, nil, "unlock")
+		if err != nil {
+			return ctx.Err() // whatever broke, broke because the user stopped it
+		}
 	}
 	return err
 }
