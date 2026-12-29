@@ -90,7 +90,7 @@ type Message struct {
 
 func (c *Client) command(ctx context.Context, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, c.Bin, append(append([]string{}, c.Global...), args...)...)
-	cmd.Env = append(append(os.Environ(), "RESTIC_PROGRESS_FPS=2", "GOGC=20"), c.Env...)
+	cmd.Env = append(append(os.Environ(), "RESTIC_PROGRESS_FPS=10", "GOGC=20"), c.Env...)
 	cmd.WaitDelay = 5 * time.Second
 	platform.Background(cmd)
 	return cmd

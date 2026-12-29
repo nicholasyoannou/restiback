@@ -12,15 +12,15 @@ import (
 	"time"
 )
 
-// Restic opens files one after another. Windows Defender scans every file it has not seen yet at that moment, so
-// a first backup of many small files crawls: about 50 files a second, against 650 once Defender knows them
-// (measured on Windows 11). Reading the files a little earlier, several at once, gets those scans out of the way.
-// Restic's own --read-concurrency only helps with files Defender knows already: the scan happens when a file is
-// opened, which restic does one file at a time.
+// Restic opens files one after another. Windows Defender scans a file at that moment, unless it did so very recently,
+// so a backup of many small text files crawls: about 20 a second on a laptop with 16 GB of memory. Reading the files
+// just before restic does, several at once, gets those scans out of the way: 60 to 490 a second in the same folders.
+// Restic's own --read-concurrency only helps with reading, which comes after opening.
 
 const aheadMaxSize = 1 << 20 // for bigger files the scan is short compared to the upload
 
-func aheadReaders() int { return min(8, max(2, runtime.NumCPU()/3)) } // leaves room for other work on the PC
+// More readers than this made it slower again.
+func aheadReaders() int { return min(14, max(2, runtime.NumCPU()*2/3)) }
 
 // skipRules decides what is left out, the way restic does with the options from SkipArgs. It is only used for
 // counting and reading ahead. What is really saved is up to restic.
@@ -115,11 +115,11 @@ type tally struct {
 	read       atomic.Int64 // files read ahead
 }
 
-// The reader stays only this far ahead of restic. Windows keeps what was just read in memory, where restic gets it
-// without going to the disk again. Too far ahead, and a PC with little memory has already dropped it.
+// The reader stays only this far ahead of restic. Defender forgets that it scanned a file as soon as Windows drops the
+// file from memory, which on a PC with little free memory takes seconds. 4000 files ahead did not help at all.
 const (
-	leadFiles = 4000
-	leadBytes = 256 << 20
+	leadFiles = 200
+	leadBytes = 64 << 20
 )
 
 // lookAhead counts the files, unless the totals are already known, and reads the small ones that changed after since.
@@ -137,7 +137,7 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 		})
 	}
 
-	paths := make(chan string, 256)
+	paths := make(chan string, 16)
 	for range aheadReaders() {
 		wg.Go(func() {
 			buf := make([]byte, 64<<10)
@@ -168,7 +168,7 @@ func lookAhead(ctx context.Context, root string, r skipRules, since time.Time, t
 			}
 			select {
 			case <-ctx.Done():
-			case <-time.After(50 * time.Millisecond):
+			case <-time.After(10 * time.Millisecond):
 			}
 		}
 		// Restic can get in front, for example on files Defender already knows. Reading those again would keep the
