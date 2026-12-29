@@ -184,6 +184,23 @@ func TestOffloadBigProject(t *testing.T) {
 	}
 }
 
+func TestReadsCheckProgress(t *testing.T) {
+	for line, want := range map[string]string{
+		"[0:26] 60.00%  3 / 5 packs":        "60.00",
+		"[1:02:03] 7.25%  112 / 1544 packs": "7.25",
+		"[0:00] 100.00%  1 / 1 snapshots":   "",
+		"no errors were found":              "",
+	} {
+		got := ""
+		if m := packsDone.FindStringSubmatch(line); m != nil {
+			got = m[1]
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestListedNoticesChanges(t *testing.T) {
 	_, root := setUp(t)
 	app := filepath.Join(root, "app")

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"archive/tar"
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -133,27 +132,23 @@ func foldCase(s string) string {
 	return s
 }
 
-var packsDone = regexp.MustCompile(`([\\d.]+)%\\s+(\\d+) / (\\d+) packs`)
+var packsDone = regexp.MustCompile(`([\d.]+)%\s+\d+ / \d+ packs`)
 
 // verifyStored downloads everything one snapshot consists of and lets restic check it against its checksums. Those
 // were made from the files on this PC when they were read, so this proves that the storage holds what was read.
 func (w *worker) verifyStored(ctx context.Context, tag string) error {
 	started := time.Now()
-	return w.restic.Pipe(ctx, func(r io.Reader) error {
-		s := bufio.NewScanner(r)
-		for s.Scan() {
-			m := packsDone.FindStringSubmatch(s.Text())
-			if m == nil {
-				continue
-			}
-			percent, _ := strconv.ParseFloat(m[1], 64)
-			p := store.Progress{Percent: percent / 100}
-			if p.Percent > 0 && p.Percent < 1 {
-				p.SecondsLeft = int64(time.Since(started).Seconds() * (1 - p.Percent) / p.Percent)
-			}
-			w.progress(p)
+	return w.restic.Lines(ctx, func(line string) {
+		m := packsDone.FindStringSubmatch(line)
+		if m == nil {
+			return
 		}
-		return s.Err()
+		percent, _ := strconv.ParseFloat(m[1], 64)
+		p := store.Progress{Percent: percent / 100}
+		if p.Percent > 0 && p.Percent < 1 {
+			p.SecondsLeft = int64(time.Since(started).Seconds() * (1 - p.Percent) / p.Percent)
+		}
+		w.progress(p)
 	}, "check", "--read-data", "--with-cache", "--tag", tag, retryLock)
 }
 

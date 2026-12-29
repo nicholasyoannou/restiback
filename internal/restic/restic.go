@@ -242,6 +242,23 @@ func (c *Client) Pipe(ctx context.Context, read func(io.Reader) error, args ...s
 	return c.failure(ctx, cmd.Wait(), Error{}, strings.TrimPrefix(strings.TrimSpace(errOut.String()), "Fatal: "))
 }
 
+// Lines runs restic and passes on each line it prints for people.
+func (c *Client) Lines(ctx context.Context, each func(string), args ...string) error {
+	cmd := c.command(ctx, args)
+	var last []string
+	w := &lineWriter{send: func(b []byte) {
+		line := strings.TrimSpace(string(b))
+		each(line)
+		if last = append(last, line); len(last) > 5 {
+			last = last[1:]
+		}
+	}}
+	cmd.Stdout, cmd.Stderr = w, w // the same writer, so lines never mix
+	err := run(cmd)
+	w.flush()
+	return c.failure(ctx, err, Error{}, strings.TrimPrefix(strings.Join(last, "\n"), "Fatal: "))
+}
+
 // Snapshot is one saved version.
 type Snapshot struct {
 	ID      string    `json:"id"`
